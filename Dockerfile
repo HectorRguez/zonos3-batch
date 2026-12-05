@@ -80,8 +80,8 @@ RUN mkdir -p /cuda-libs \
     && cp -a /usr/local/cuda/lib64/libcudart.so.12* /usr/local/cuda/lib64/libcublas.so.12* /usr/local/cuda/lib64/libcublasLt.so.12* /cuda-libs/ \
     && ls -lh /cuda-libs/
 
-# License texts for everything the image ships (see NOTICE)
-COPY LICENSE NOTICE /licenses/
+# License texts for the code and weights the image ships
+COPY LICENSE /licenses/
 RUN cd /src/zonos3 && mkdir -p /licenses/zonos3-mini /licenses/ggml /licenses/zyphra-textnorm \
     && cp LICENSE NOTICE /licenses/zonos3-mini/ && cp -r third_party/licenses /licenses/zonos3-mini/third_party \
     && cp servers/ggml/ggml/LICENSE /licenses/ggml/ \
