@@ -1,14 +1,21 @@
-// Continuous-batching CUDA driver for offline ZONOS3-Mini audiobook generation (replaces HTTP zonos3-server):
+// zonos3-batch: offline, high-throughput ZONOS3-Mini text-to-speech with one narrator voice per process.
+//
+//   zonos3-batch --voice rupert --out-dir out/ requests.jsonl
+//
+// Every line of requests.jsonl is one passage, {"id": "...", "input": "...", "seed": 123} (seed optional), the
+// `input` and `seed` fields of sglang-omni's /v1/audio/speech. The voice and the sampling settings are per process.
+// Each passage is written to <out-dir>/<id>.wav (44.1 kHz mono PCM16) as soon as it is decoded, and a result line
+// {"id", "path", "audio_s", "samples", "sha256"} is printed on stdout; a last {"done": true, ...} line carries the
+// run's statistics. Passages are admitted in file order, so the caller controls which finish first. SIGTERM/SIGINT
+// stop admitting new passages, finish the ones in flight and end with {"done": true, "stopped": true}.
+//
 //   - Parallel cold-boot loading of backbone + ZAC + in-process zyphra-textnorm
-//   - Speaker+condition prefix KV computed once and reused when every passage shares one voice
+//   - The voice's speaker+condition prefix KV is computed once and shared by every passage
 //   - Tight dynamic KV slot_cap instead of the server's fixed 6144
 //   - Continuous batching: finished slots are refilled with one batched multi-slot prefill
 //   - GPU top-k + GPU sampler with one-step-ahead decode: step t+1 is launched before step t's tokens reach the host
 //   - Persistent ZAC lanes (one CUDA stream each) decode finished passages next to the backbone
-//   - Atomic 44.1 kHz PCM16 WAV writes with inline SHA-256 + NDJSON progress events on stdout
-//   - Optional in-process mastering (60 Hz highpass -> static gain -> true-peak lookahead limiter), so the
-//     encoder downstream needs no ffmpeg filter chain and no loudness probe
-// Passages are synthesized in manifest order; the caller plans that order.
+//   - Optional in-process mastering (60 Hz highpass -> static gain -> true-peak lookahead limiter)
 #include "compat.h"
 #include "backend-device.h"
 #include "json.hpp"
@@ -44,6 +51,7 @@
 #include <random>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <numeric>
 #include <string>
 #include <thread>
@@ -242,11 +250,9 @@ private:
 // ----------------------------------------------------------------------------- Data Structures
 
 struct PassageJob {
-    int index = 0;
+    std::string id;
     std::string raw_text;
     std::string norm_text;
-    std::string language;
-    std::string voice_codes_path;
     std::string out_path;
     uint32_t base_seed = 0;
     int attempt = 0;
@@ -255,8 +261,6 @@ struct PassageJob {
     double best_audio_s = 0.0;
     int best_eos_frame = -1;
     std::vector<int32_t> best_codes;
-
-    float master_gain_db = NAN; // per-passage mastering gain (NAN: no mastering)
 
     zonos3_prompt prompt;
     std::vector<float> idf; // [n_rows * W]
@@ -274,11 +278,9 @@ struct ActiveSlot {
 };
 
 struct ZacWork {
-    float master_gain_db = NAN; // NAN: write the decoder output unmastered
-    int index = 0;
+    std::string id;
     int prefill_frames = 0;
     int eos_frame = -1;
-    int attempt = 0;
     std::string out_path;
     std::vector<int32_t> codes;
 };
@@ -453,11 +455,46 @@ void master_passage(std::vector<float> & x, int sr, float gain_db, float ceiling
 
 void usage(const char * a0) {
     fprintf(stderr,
-            "usage: %s --model <backbone.gguf> --zac <zac.gguf> --manifest <jobs.json> --out-dir <dir>\n"
-            "  [--voice-codes <file.codes.npy>] [--language <es|en_us|en_gb>] [--batch N] [--zac-threads N]\n"
-            "  [--max-frames N] [--min-admit N] [--no-textnorm] [--stop-file PATH]\n"
-            "  [--master-gain-db DB] [--master-ceiling-dbtp DB]\n",
+            "usage: %s --voice <name|file.codes.npy> --out-dir <dir> [options] <requests.jsonl>\n"
+            "\n"
+            "  requests.jsonl        one passage per line: {\"id\": \"0001\", \"input\": \"Text.\", \"seed\": 123}\n"
+            "  --voice NAME|FILE     narrator: a name from <voices-dir>/voices.json or a .codes.npy file\n"
+            "  --language CODE       text language (es, en_us, en_gb); required with a .codes.npy voice\n"
+            "  --out-dir DIR         where <id>.wav files are written\n"
+            "\n"
+            "  --model FILE          backbone GGUF            (default: $ZONOS3_MODEL)\n"
+            "  --zac FILE            ZAC decoder GGUF         (default: $ZONOS3_ZAC)\n"
+            "  --voices-dir DIR      voice registry directory (default: $ZONOS3_VOICES)\n"
+            "\n"
+            "  --temperature F --top-k N --top-p F --repetition-penalty F   sampling (model defaults)\n"
+            "  --max-new-tokens N    frame budget per passage, 15 frames per second of audio (default: 1000)\n"
+            "  --gain-db DB          master every passage: 60 Hz high-pass, this gain, true-peak limiter\n"
+            "                        (default: the voice's calibrated gain from voices.json, else no mastering)\n"
+            "  --ceiling-dbtp DB     limiter ceiling (default: -3)\n"
+            "  --batch N             passages decoded at once (default: 256)\n"
+            "  --vocoder-streams N   CUDA streams decoding finished passages (default: 2)\n",
             a0);
+}
+
+// Output files are <out-dir>/<id>.wav, so ids are plain file names.
+bool valid_id(const std::string & id) {
+    if (id.empty() || id.size() > 200 || id[0] == '.') return false;
+    for (const char c : id) {
+        if (!(std::isalnum((unsigned char) c) || c == '-' || c == '_' || c == '.')) return false;
+    }
+    return true;
+}
+
+// Default seed of a passage without one: stable for its id, different between ids.
+uint32_t id_seed(const std::string & id) {
+    uint32_t h = 2166136261u; // FNV-1a
+    for (const char c : id) h = (h ^ (uint8_t) c) * 16777619u;
+    return h % 2147483647u;
+}
+
+const char * env_or_empty(const char * name) {
+    const char * v = getenv(name);
+    return v ? v : "";
 }
 
 } // namespace
@@ -470,88 +507,140 @@ int main(int argc, char ** argv) {
 #endif
     const auto t_program0 = steady_clock::now();
 
-    std::string model_path, zac_path, manifest_path, out_dir;
-    std::string default_voice_codes, default_lang = "es", stop_file;
+    std::string model_path = env_or_empty("ZONOS3_MODEL"), zac_path = env_or_empty("ZONOS3_ZAC");
+    std::string voices_dir = env_or_empty("ZONOS3_VOICES");
+    std::string requests_path, out_dir, voice_arg, lang_arg;
     int batch_size = 256;
-    int zac_threads = 2;
+    int vocoder_streams = 2;
     int max_frames = 1000;
-    bool do_textnorm = true;
+    float master_gain_db = NAN; // NAN: write the decoder output unmastered
+    float master_ceiling_dbtp = -3.0f;
+    zonos3_sampling base_sp; // registry defaults (temp=0.75, topk=80, top_p=0.69, rep_penalty=2.4)
     // Admission prefill only runs once this many slots are free (or nothing is running, or fewer jobs remain):
     // a few wider prefill passes instead of one narrow pass per freed slot.
-    int min_admit = 8;
-    float default_master_gain_db = NAN;
-    float master_ceiling_dbtp = -3.0f;
+    const int min_admit = 8;
 
     auto next_val = [&](int & i) -> const char * { return i + 1 < argc ? argv[++i] : nullptr; };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "--model" && i + 1 < argc) model_path = next_val(i);
-        else if (a == "--zac" && i + 1 < argc) zac_path = next_val(i);
-        else if (a == "--manifest" && i + 1 < argc) manifest_path = next_val(i);
-        else if (a == "--out-dir" && i + 1 < argc) out_dir = next_val(i);
-        else if (a == "--voice-codes" && i + 1 < argc) default_voice_codes = next_val(i);
-        else if (a == "--language" && i + 1 < argc) default_lang = next_val(i);
-        else if (a == "--batch" && i + 1 < argc) batch_size = std::max(1, atoi(next_val(i)));
-        else if (a == "--zac-threads" && i + 1 < argc) zac_threads = std::max(1, atoi(next_val(i)));
-        else if (a == "--max-frames" && i + 1 < argc) max_frames = std::max(64, atoi(next_val(i)));
-        else if (a == "--stop-file" && i + 1 < argc) stop_file = next_val(i);
-        else if (a == "--min-admit" && i + 1 < argc) min_admit = std::max(1, atoi(next_val(i)));
-        else if (a == "--master-gain-db" && i + 1 < argc) default_master_gain_db = (float) atof(next_val(i));
-        else if (a == "--master-ceiling-dbtp" && i + 1 < argc) master_ceiling_dbtp = (float) atof(next_val(i));
-        else if (a == "--no-textnorm") do_textnorm = false;
+        const bool has_val = i + 1 < argc;
+        if (a == "--voice" && has_val) voice_arg = next_val(i);
+        else if (a == "--language" && has_val) lang_arg = next_val(i);
+        else if (a == "--out-dir" && has_val) out_dir = next_val(i);
+        else if (a == "--model" && has_val) model_path = next_val(i);
+        else if (a == "--zac" && has_val) zac_path = next_val(i);
+        else if (a == "--voices-dir" && has_val) voices_dir = next_val(i);
+        else if (a == "--temperature" && has_val) base_sp.temperature = (float) atof(next_val(i));
+        else if (a == "--top-k" && has_val) base_sp.top_k = atoi(next_val(i));
+        else if (a == "--top-p" && has_val) base_sp.top_p = (float) atof(next_val(i));
+        else if (a == "--repetition-penalty" && has_val) base_sp.rep_penalty = (float) atof(next_val(i));
+        else if (a == "--max-new-tokens" && has_val) max_frames = std::max(64, atoi(next_val(i)));
+        else if (a == "--gain-db" && has_val) master_gain_db = (float) atof(next_val(i));
+        else if (a == "--ceiling-dbtp" && has_val) master_ceiling_dbtp = (float) atof(next_val(i));
+        else if (a == "--batch" && has_val) batch_size = std::max(1, atoi(next_val(i)));
+        else if (a == "--vocoder-streams" && has_val) vocoder_streams = std::max(1, atoi(next_val(i)));
+        else if (a == "-h" || a == "--help") { usage(argv[0]); return 0; }
+        else if (!a.empty() && a[0] != '-' && requests_path.empty()) requests_path = a;
         else {
+            fprintf(stderr, "zonos3-batch: unknown or incomplete argument '%s'\n\n", a.c_str());
             usage(argv[0]);
             return 1;
         }
     }
 
-    if (model_path.empty() || zac_path.empty() || manifest_path.empty() || out_dir.empty()) {
+    if (voice_arg.empty() || out_dir.empty() || requests_path.empty() || model_path.empty() || zac_path.empty()) {
         usage(argv[0]);
         return 1;
     }
-    fs::create_directories(out_dir);
+    if (!(base_sp.temperature > 0.0f) || base_sp.top_k < 1 || !(base_sp.top_p > 0.0f && base_sp.top_p <= 1.0f) ||
+        base_sp.rep_penalty < 1.0f) {
+        fprintf(stderr, "zonos3-batch: need --temperature > 0, --top-k >= 1, 0 < --top-p <= 1, --repetition-penalty >= 1\n");
+        return 1;
+    }
 
-    // 1. Parse job manifest
+    // 1. Resolve the voice: a .codes.npy file, or a name in <voices-dir>/voices.json
+    //    ({"rupert": {"codes": "English/Rupert.codes.npy", "language": "en_gb", "gain_db": 8.0}}, where gain_db may
+    //    also be {"<zac file stem>": dB} when the calibration depends on the decoder).
+    std::string voice_codes_path, language = lang_arg;
+    if (fs::is_regular_file(voice_arg)) {
+        voice_codes_path = voice_arg;
+        if (language.empty()) {
+            fprintf(stderr, "zonos3-batch: --language is required with a .codes.npy voice\n");
+            return 1;
+        }
+    } else {
+        const fs::path registry_path = fs::path(voices_dir) / "voices.json";
+        json registry;
+        if (std::ifstream rf(registry_path); rf) registry = json::parse(rf, nullptr, false);
+        if (!registry.is_object() || !registry.contains(voice_arg)) {
+            std::string names;
+            if (registry.is_object()) for (const auto & [name, _] : registry.items()) names += " " + name;
+            fprintf(stderr, "zonos3-batch: voice '%s' is not a file nor a name in %s (known:%s)\n",
+                    voice_arg.c_str(), registry_path.string().c_str(), names.empty() ? " none" : names.c_str());
+            return 1;
+        }
+        const json & v = registry[voice_arg];
+        voice_codes_path = (fs::path(voices_dir) / v.at("codes").get<std::string>()).string();
+        if (language.empty()) language = v.at("language").get<std::string>();
+        if (std::isnan(master_gain_db) && v.contains("gain_db")) {
+            const json & g = v["gain_db"];
+            const std::string zac_stem = fs::path(zac_path).stem().string();
+            if (g.is_number()) master_gain_db = g.get<float>();
+            else if (g.is_object() && g.contains(zac_stem) && g[zac_stem].is_number()) master_gain_db = g[zac_stem].get<float>();
+        }
+    }
+
+    // 2. Read the requests: one {"id", "input", "seed"?} object per line
     std::vector<PassageJob> jobs;
     {
-        std::ifstream f(manifest_path);
+        std::ifstream f(requests_path);
         if (!f) {
-            fprintf(stderr, "zonos3-batch: cannot open manifest '%s'\n", manifest_path.c_str());
+            fprintf(stderr, "zonos3-batch: cannot open '%s'\n", requests_path.c_str());
             return 1;
         }
-        json doc = json::parse(f);
-        if (!doc.is_array()) {
-            fprintf(stderr, "zonos3-batch: manifest must be a JSON array\n");
-            return 1;
-        }
-        jobs.reserve(doc.size());
-        for (const auto & item : doc) {
-            PassageJob j;
-            j.index = item.at("index").get<int>();
-            j.raw_text = item.at("text").get<std::string>();
-            j.base_seed = (uint32_t) item.value("seed", (uint64_t) 42);
-            j.language = item.value("language", default_lang);
-            j.voice_codes_path = item.value("voice_codes", default_voice_codes);
-            if (item.contains("out_path") && item["out_path"].is_string() && !item["out_path"].get<std::string>().empty()) {
-                j.out_path = item["out_path"].get<std::string>();
-            } else {
-                char buf[32];
-                snprintf(buf, sizeof(buf), "%06d.wav", j.index);
-                j.out_path = (fs::path(out_dir) / buf).string();
+        std::set<std::string> seen;
+        std::string line;
+        for (int lineno = 1; std::getline(f, line); ++lineno) {
+            if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+            const json item = json::parse(line, nullptr, false);
+            std::string err;
+            if (!item.is_object()) err = "not a JSON object";
+            else if (!item.contains("id") || !item["id"].is_string() || !valid_id(item["id"].get<std::string>()))
+                err = "\"id\" must be a file-name-safe string ([A-Za-z0-9._-], not starting with '.')";
+            else if (!item.contains("input") || !item["input"].is_string() || utf8_trimmed_chars(item["input"].get<std::string>()) == 0)
+                err = "\"input\" must be a non-empty string";
+            else if (item.contains("seed") && !item["seed"].is_number_integer()) err = "\"seed\" must be an integer";
+            else if (!seen.insert(item["id"].get<std::string>()).second) err = "duplicate id";
+            else {
+                for (const auto & [key, _] : item.items()) {
+                    if (key != "id" && key != "input" && key != "seed") {
+                        err = "unknown field \"" + key + "\" (voice and sampling are set per process with flags)";
+                        break;
+                    }
+                }
             }
+            if (!err.empty()) {
+                fprintf(stderr, "zonos3-batch: %s line %d: %s\n", requests_path.c_str(), lineno, err.c_str());
+                return 1;
+            }
+            PassageJob j;
+            j.id = item["id"].get<std::string>();
+            j.raw_text = item["input"].get<std::string>();
+            j.base_seed = item.contains("seed")
+                ? (uint32_t) (((item["seed"].get<int64_t>() % 2147483647) + 2147483647) % 2147483647) : id_seed(j.id);
+            j.out_path = (fs::path(out_dir) / (j.id + ".wav")).string();
             j.trimmed_chars = utf8_trimmed_chars(j.raw_text);
-            j.master_gain_db = item.contains("master_gain_db") && item["master_gain_db"].is_number()
-                ? item["master_gain_db"].get<float>() : default_master_gain_db;
             jobs.push_back(std::move(j));
         }
     }
+    fs::create_directories(out_dir);
     if (jobs.empty()) {
-        printf("{\"event\":\"done\",\"audio_s\":0,\"synth_s\":0,\"boot_s\":0}\n");
+        printf("{\"done\":true,\"stopped\":false,\"passages\":0,\"audio_s\":0,\"synth_s\":0,\"boot_s\":0}\n");
         fflush(stdout);
         return 0;
     }
 
-    // 2. Initialize backend device once on main thread, then load backbone + ZAC + run textnorm IN PARALLEL!
+    // 3. Initialize the backend device on the main thread, then load backbone + ZAC while the text is normalized
     const auto t_load0 = steady_clock::now();
     // Threads that wait on the GPU sleep instead of spinning: on a ~4 vCPU host a spinning wait takes a whole vCPU
     // from the ZAC lanes and the AAC encoders. Must run before ggml creates the CUDA context.
@@ -578,27 +667,16 @@ int main(int argc, char ** argv) {
         load_zac_s = elapsed_s(t0);
     });
 
-    // Run text normalization + load voice files on CPU concurrently while GPUs load GGUFs!
-    std::map<std::string, std::vector<int32_t>> voices; // reference codes per voice file
+    // Normalize the text and load the voice on the CPU while the GGUFs load
+    std::vector<int32_t> ref_codes; // the voice's reference codes
     std::string voice_err;
     {
         const auto t0 = steady_clock::now();
-        if (do_textnorm) {
-            zs::TextNormalizer tn;
-            for (auto & j : jobs) {
-                j.norm_text = tn.normalize(j.raw_text, j.language);
-            }
-        } else {
-            for (auto & j : jobs) j.norm_text = j.raw_text;
-        }
-        for (const auto & j : jobs) {
-            if (voices.count(j.voice_codes_path)) continue;
-            std::vector<int32_t> codes;
-            if (!j.voice_codes_path.empty() &&
-                !mp_load_reference_codes(j.voice_codes_path, codes, voice_err, zonos3_generation().reference_max_frames)) {
-                break;
-            }
-            voices.emplace(j.voice_codes_path, std::move(codes));
+        zs::TextNormalizer tn;
+        for (auto & j : jobs) j.norm_text = tn.normalize(j.raw_text, language);
+        if (!mp_load_reference_codes(voice_codes_path, ref_codes, voice_err, zonos3_generation().reference_max_frames) &&
+            voice_err.empty()) {
+            voice_err = "cannot load voice '" + voice_codes_path + "'";
         }
         norm_s = elapsed_s(t0);
     }
@@ -613,31 +691,23 @@ int main(int argc, char ** argv) {
         return 1;
     }
 
-    // 3. Build prompts for all jobs and determine exact dynamic slot_cap + uniform voice prefix cache eligibility
+    // 4. Build prompts for all jobs and determine the exact dynamic slot_cap
     const auto t_init0 = steady_clock::now();
     const int ncb = (int) model.hp.n_codebooks;
     const int av = (int) model.hp.audio_vocab;
     const int W = ncb + 1;
-    const int silence_prefill = zonos3_generation().silence_prefill_default_frames;
 
+    zonos3_prompt_options opt;
+    if (!ref_codes.empty()) {
+        opt.reference_codes = ref_codes.data();
+        opt.reference_frames = (int) (ref_codes.size() / (size_t) ncb);
+    }
+    opt.silence_prefill_frames = zonos3_generation().silence_prefill_default_frames;
     int max_prompt_rows = 0;
-    std::string first_voice_key;
-    bool uniform_voice = true;
-    for (size_t i = 0; i < jobs.size(); ++i) {
-        auto & j = jobs[i];
-        if (i == 0) first_voice_key = j.voice_codes_path;
-        else if (j.voice_codes_path != first_voice_key) uniform_voice = false;
-
-        const std::vector<int32_t> & ref_codes = voices.at(j.voice_codes_path);
-        zonos3_prompt_options opt;
-        if (!ref_codes.empty()) {
-            opt.reference_codes = ref_codes.data();
-            opt.reference_frames = (int) (ref_codes.size() / (size_t) ncb);
-        }
-        opt.silence_prefill_frames = silence_prefill;
+    for (auto & j : jobs) {
         std::string err;
         if (!zonos3_build_prompt(model, j.norm_text, opt, j.prompt, &err)) {
-            fprintf(stderr, "zonos3-batch: prompt build failed for chunk %d: %s\n", j.index, err.c_str());
+            fprintf(stderr, "zonos3-batch: prompt build failed for '%s': %s\n", j.id.c_str(), err.c_str());
             zac_free(zac_main);
             zonos3_model_free(model);
             return 1;
@@ -659,11 +729,11 @@ int main(int argc, char ** argv) {
     }
     const double init_s = elapsed_s(t_init0);
 
-    // 4. Build bit-exact GPU speaker+condition prefix cache ONCE if all jobs share one voice!
+    // 5. Build the voice's speaker+condition prefix cache once; every passage starts from it
     zonos3_prefix_cache prefix_cache;
     int prefix_len = 0;
     double prefix_s = 0.0;
-    if (uniform_voice && jobs[0].prompt.speaker_rows + (int) model.hp.n_cond > 0) {
+    if (jobs[0].prompt.speaker_rows + (int) model.hp.n_cond > 0) {
         const auto tp0 = steady_clock::now();
         const int plen = jobs[0].prompt.speaker_rows + (int) model.hp.n_cond;
         if (plen > 0 && plen < jobs[0].prompt.n_rows) {
@@ -676,8 +746,8 @@ int main(int argc, char ** argv) {
         prefix_s = elapsed_s(tp0);
     }
 
-    // 5. Spawn ZAC worker threads (each with its own zac_clone + ONE persistent zac_stream!)
-    const int n_zac = std::min(zac_threads, std::max(1, (int) jobs.size()));
+    // 6. Spawn ZAC worker threads (each with its own zac_clone + ONE persistent zac_stream!)
+    const int n_zac = std::min(vocoder_streams, std::max(1, (int) jobs.size()));
     std::vector<zac_model> zac_lanes((size_t) n_zac);
     for (int i = 0; i < n_zac; ++i) {
         if (!zac_clone(zac_lanes[i], zac_main)) {
@@ -734,8 +804,8 @@ int main(int argc, char ** argv) {
                 const int H = (int) task.codes.size() / ncb;
                 const int E = std::min(task.eos_frame >= 0 ? task.eos_frame : H, H - (ncb - 1));
                 if (E <= task.prefill_frames) {
-                    fprintf(stderr, "zonos3-batch: zac chunk %d has no decodable frames (E=%d, prefill=%d)\n",
-                            task.index, E, task.prefill_frames);
+                    fprintf(stderr, "zonos3-batch: '%s' has no decodable frames (E=%d, prefill=%d)\n",
+                            task.id.c_str(), E, task.prefill_frames);
                     zac_failed.store(true);
                     return;
                 }
@@ -744,7 +814,7 @@ int main(int argc, char ** argv) {
                 pcm.clear();
                 pcm.reserve((size_t) E * (size_t) samples_per_frame);
                 if (!zac_stream_decode_whole(zm, st, task.codes.data(), H, E, pcm)) {
-                    fprintf(stderr, "zonos3-batch: zac decode failed for chunk %d\n", task.index);
+                    fprintf(stderr, "zonos3-batch: vocoder failed for '%s'\n", task.id.c_str());
                     zac_failed.store(true);
                     return;
                 }
@@ -753,7 +823,7 @@ int main(int argc, char ** argv) {
                 if (skip > 0 && skip < pcm.size()) {
                     pcm.erase(pcm.begin(), pcm.begin() + skip);
                 } else if (skip >= pcm.size()) {
-                    fprintf(stderr, "zonos3-batch: zac chunk %d empty after skipping prefill\n", task.index);
+                    fprintf(stderr, "zonos3-batch: '%s' is empty after skipping the prefill\n", task.id.c_str());
                     zac_failed.store(true);
                     return;
                 }
@@ -761,7 +831,7 @@ int main(int argc, char ** argv) {
                     for (float & v : pcm) v *= gain;
                 }
                 zonos3_soft_limit(pcm.data(), pcm.size());
-                if (!std::isnan(task.master_gain_db)) master_passage(pcm, sr, task.master_gain_db, master_ceiling_dbtp);
+                if (!std::isnan(master_gain_db)) master_passage(pcm, sr, master_gain_db, master_ceiling_dbtp);
 
                 const std::vector<uint8_t> wav = wav_pcm16_bytes(pcm, sr);
                 const std::string sha = sha256_hex(wav.data(), wav.size());
@@ -778,12 +848,11 @@ int main(int argc, char ** argv) {
                     total_audio_s.store(total_audio_s.load() + dur);
                     chunks_written.fetch_add(1);
                     json ev = {
-                        {"event", "chunk"},
-                        {"index", task.index},
-                        {"frames", frames},
-                        {"sha256", sha},
+                        {"id", task.id},
+                        {"path", task.out_path},
                         {"audio_s", std::round(dur * 1000.0) / 1000.0},
-                        {"attempt", task.attempt},
+                        {"samples", frames},
+                        {"sha256", sha},
                     };
                     const std::string line = ev.dump();
                     fwrite(line.data(), 1, line.size(), stdout);
@@ -797,13 +866,12 @@ int main(int argc, char ** argv) {
     std::deque<int> pending((size_t) jobs.size());
     std::iota(pending.begin(), pending.end(), 0);
 
-    // 6. Continuous batching loop
+    // 7. Continuous batching loop
     const auto t_synth0 = steady_clock::now();
     double cpu_user0 = 0.0, cpu_sys0 = 0.0;
     process_cpu_seconds(cpu_user0, cpu_sys0);
     const int n_cpu_threads = std::min(4, std::max(1, (int) std::thread::hardware_concurrency()));
     CpuPool sample_pool(n_cpu_threads);
-    const zonos3_sampling base_sp; // registry defaults (temp=0.75, topk=80, top_p=0.69, rep_penalty=2.4)
 
     std::vector<std::unique_ptr<ActiveSlot>> slots((size_t) B);
 
@@ -813,11 +881,6 @@ int main(int argc, char ** argv) {
     bool stopped = false;
     bool backbone_failed = false;
 
-    auto check_stop = [&]() -> bool {
-        if (g_stop_requested.load()) return true;
-        if (!stop_file.empty() && fs::exists(stop_file)) return true;
-        return false;
-    };
 
     // Admit pending jobs into free slots in one batched multi-slot extend; false on a backbone failure.
     auto admit_pending = [&](std::vector<int> & admitted_slots) -> bool {
@@ -907,21 +970,21 @@ int main(int argc, char ** argv) {
                 if (pj.attempt < 2) {
                     ++pj.attempt;
                     ++retries;
-                    fprintf(stderr, "zonos3-batch: chunk %d anomalous duration (%.2fs for %zu chars); retry %d/2\n",
-                            pj.index, audio_s, spoken_chars, pj.attempt);
+                    fprintf(stderr, "zonos3-batch: '%s' anomalous duration (%.2fs for %zu chars); retry %d/2\n",
+                            pj.id.c_str(), audio_s, spoken_chars, pj.attempt);
                     pending.push_front(as.job_id);
                     slots[i].reset();
                     continue;
                 }
                 if (pj.has_best_take) {
-                    fprintf(stderr, "zonos3-batch: chunk %d kept best take after 3 attempts (%.2fs for %zu chars)\n",
-                            pj.index, pj.best_audio_s, spoken_chars);
+                    fprintf(stderr, "zonos3-batch: '%s' kept the best take after 3 attempts (%.2fs for %zu chars)\n",
+                            pj.id.c_str(), pj.best_audio_s, spoken_chars);
                     as.codes = std::move(pj.best_codes);
                     as.eos_frame = pj.best_eos_frame;
                     pj.has_best_take = false;
                 } else {
-                    fprintf(stderr, "zonos3-batch: chunk %d failed duration check after 3 attempts (%.2fs for %zu chars)\n",
-                            pj.index, audio_s, spoken_chars);
+                    fprintf(stderr, "zonos3-batch: '%s' failed the duration check after 3 attempts (%.2fs for %zu chars)\n",
+                            pj.id.c_str(), audio_s, spoken_chars);
                     backbone_failed = true;
                     slots[i].reset();
                     break;
@@ -931,11 +994,9 @@ int main(int argc, char ** argv) {
             pj.best_codes.shrink_to_fit();
 
             ZacWork work;
-            work.master_gain_db = pj.master_gain_db;
-            work.index = pj.index;
+            work.id = pj.id;
             work.prefill_frames = pj.prompt.prefill_frames;
             work.eos_frame = as.eos_frame;
-            work.attempt = pj.attempt;
             work.out_path = pj.out_path;
             work.codes = std::move(as.codes);
             {
@@ -1023,7 +1084,7 @@ int main(int argc, char ** argv) {
         };
 
         while (!backbone_failed && !zac_failed.load()) {
-            if ((total_steps & 7) == 0 && check_stop()) { stopped = true; break; }
+            if ((total_steps & 7) == 0 && g_stop_requested.load()) { stopped = true; break; }
 
             // (a) Admission: drain the pipeline (prefill uploads synchronously on another stream), admit, sample the
             // first frame of each new slot on the host from its prefill logits and hand the slot to the GPU sampler.
@@ -1128,7 +1189,7 @@ int main(int argc, char ** argv) {
         gs = nullptr;
     }
 
-    // 7. Signal ZAC workers to drain remaining items and join
+    // 8. Signal ZAC workers to drain remaining items and join
     const auto t_zac_wait0 = steady_clock::now();
     {
         std::lock_guard<std::mutex> lk(zac_mtx);
@@ -1173,9 +1234,9 @@ int main(int argc, char ** argv) {
 
     if (ok) {
         json done = {
-            {"event", "done"},
+            {"done", true},
             {"stopped", stopped},
-            {"chunks", chunks_written.load()},
+            {"passages", chunks_written.load()},
             {"audio_s", std::round(audio_s * 1000.0) / 1000.0},
             {"boot_s", std::round(boot_s * 1000.0) / 1000.0},
             {"load_s", std::round(load_s * 1000.0) / 1000.0},
@@ -1197,7 +1258,7 @@ int main(int argc, char ** argv) {
             {"retries", retries},
             {"slot_cap", saved_slot_cap},
             {"batch", B},
-            {"zac_lanes", n_zac},
+            {"vocoder_streams", n_zac},
             {"vram_used_mib", std::round(vram_used_mib)},
             {"vram_total_mib", std::round(vram_total_mib)},
             {"synth_cpu_s", std::round(synth_cpu_s * 1000.0) / 1000.0},

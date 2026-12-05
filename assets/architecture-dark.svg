@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 238" width="896" height="238" role="img" aria-label="Pipeline: on the CPU the EPUB is split into passages of up to 420 characters; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, 10 tokens per audio frame, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU the audio is mastered and encoded to AAC in a chaptered M4B on spare cores.">
-  <title>Pipeline: on the CPU the EPUB is split into passages of up to 420 characters; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, 10 tokens per audio frame, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU the audio is mastered and encoded to AAC in a chaptered M4B on spare cores.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 238" width="896" height="238" role="img" aria-label="Pipeline: passages are read from a JSONL file, one per line; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, 10 tokens per audio frame, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU each passage is mastered and written to its own WAV file as soon as it finishes.">
+  <title>Pipeline: passages are read from a JSONL file, one per line; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, 10 tokens per audio frame, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU each passage is mastered and written to its own WAV file as soon as it finishes.</title>
   <defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1,1.5 L9,5 L1,8.5 Z" fill="#9198a1" /></marker></defs>
   <style>text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; }</style>
   <rect x="150.0" y="20.0" width="446.0" height="138.0" rx="10" fill="#122021" stroke="#245d48" stroke-width="1.2" />
@@ -7,9 +7,9 @@
   <text x="2.0" y="66.0" font-size="12.5" font-weight="800" fill="#9198a1" letter-spacing="0.8">CPU</text>
   <text x="618.0" y="66.0" font-size="12.5" font-weight="800" fill="#9198a1" letter-spacing="0.8">CPU</text>
   <rect x="0.0" y="76.0" width="130.0" height="70.0" rx="6" fill="#161b22" stroke="#484f58" stroke-width="1.3" />
-  <text x="65.0" y="99.6" text-anchor="middle" font-size="13.5" font-weight="700" fill="#e6edf3">EPUB → passages</text>
-  <text x="65.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">up to 420</text>
-  <text x="65.0" y="131.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">characters each</text>
+  <text x="65.0" y="99.6" text-anchor="middle" font-size="13.5" font-weight="700" fill="#e6edf3">JSONL requests</text>
+  <text x="65.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">one passage</text>
+  <text x="65.0" y="131.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">per line</text>
   <rect x="158.0" y="76.0" width="130.0" height="70.0" rx="6" fill="#35a877" />
   <text x="223.0" y="99.6" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0d1117">Backbone LM</text>
   <text x="223.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#0d1117" opacity="0.92">256 passages</text>
@@ -27,9 +27,9 @@
   <text x="681.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">gain and</text>
   <text x="681.0" y="131.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">limiter</text>
   <rect x="766.0" y="76.0" width="130.0" height="70.0" rx="6" fill="#161b22" stroke="#484f58" stroke-width="1.3" />
-  <text x="831.0" y="99.6" text-anchor="middle" font-size="13.5" font-weight="700" fill="#e6edf3">AAC → M4B</text>
-  <text x="831.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">encoded on</text>
-  <text x="831.0" y="131.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">spare cores</text>
+  <text x="831.0" y="99.6" text-anchor="middle" font-size="13.5" font-weight="700" fill="#e6edf3">WAV files</text>
+  <text x="831.0" y="115.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">one per passage,</text>
+  <text x="831.0" y="131.6" text-anchor="middle" font-size="12" font-weight="500" fill="#e6edf3" opacity="0.92">as each finishes</text>
   <path d="M133.0,111.0 L154.0,111.0" fill="none" stroke="#9198a1" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)" />
   <path d="M291.0,111.0 L304.0,111.0" fill="none" stroke="#9198a1" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)" />
   <path d="M441.0,111.0 L454.0,111.0" fill="none" stroke="#9198a1" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)" />

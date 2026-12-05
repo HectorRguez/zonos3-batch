@@ -4,17 +4,17 @@ Zyphra's online speech server for ZONOS3-Mini, `zonos3-server`, is ready in 1–
 
 Zyphra recommends [sglang-omni](https://github.com/sgl-project/sglang-omni) for high-throughput applications, but it is built to stay warm 24/7: a cold start takes 3–4 minutes on its ~19 GB image.
 
-The goal of this project is matching (or exceeding) `sglang-omni`'s throughput with the C++ server's boot.
+The goal of this project is matching (or exceeding) `sglang-omni`'s throughput with the C++ server's boot, for offline jobs where every passage is read by the same narrator: audiobooks, courses, long articles, synthetic speech datasets.
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=10" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=10" />
-    <img alt="Warm synthesis throughput of a 16.5-hour book on an NVIDIA L4, comparing ebook2audiobook, the Zyphra server, sglang-omni and zonos3-audiobook" src="assets/gpu-benchmarks-light.svg?v=10" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=11" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=11" />
+    <img alt="Synthesis throughput of a 16.5-hour book on an NVIDIA L4, warm and cold (boot included): Zyphra zonos3-server 25.9x; sglang-omni full 99.0x warm, 71.1x cold; zonos3-batch full 135.1x warm, 132.6x cold; sglang-omni keep2 234.8x warm, 130.8x cold; zonos3-batch keep2 363.7x warm, 347.7x cold." src="assets/gpu-benchmarks-light.svg?v=11" width="100%" />
   </picture>
 </p>
 
-<sub>NVIDIA L4 · Synthesis throughput on a 16.5 h book (× real time, warm)</sub>
+<sub>NVIDIA L4 with 3.72 vCPU, F16 weights, same book and narrator. Cold adds the boot, from container start to the model being ready.</sub>
 
 ## Contents
 
@@ -29,13 +29,13 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg?v=1" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg?v=1" />
-    <img alt="Pipeline: on the CPU the EPUB is split into passages; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU the audio is mastered and encoded into a chaptered M4B." src="assets/architecture-light.svg?v=1" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg?v=2" />
+    <img alt="Pipeline: passages are read from a JSONL file, one per line; on the GPU the backbone language model and the sampler run a decode loop over up to 256 passages at once, conditioned on a narrator voice encoded once, and the vocoder turns the tokens into 44.1 kHz audio; back on the CPU each passage is mastered and written to its own WAV file as soon as it finishes." src="assets/architecture-light.svg?v=2" width="100%" />
   </picture>
 </p>
 
-The CPU splits the EPUB into passages and packages the audio; everything in between runs on the GPU. The narrator voice is encoded once, and its KV cache is shared by every passage. Each decode step of ZONOS3-Mini's backbone (gated-delta-net and attention layers with a mixture-of-experts FFN) advances up to 256 passages by one frame, 1/15 s of audio, and the sampler picks that frame's 10 codebook tokens. When a passage finishes, the ZAC vocoder turns its tokens into a 44.1 kHz waveform (`keep2` is Zyphra's pruned 10-layer decoder, `full` the original 80-layer one), which is mastered and AAC-encoded into a chaptered M4B on spare CPU cores.
+Passages come in as a JSONL file and leave as WAV files; everything in between runs on the GPU. The narrator voice is encoded once, and its KV cache is shared by every passage. Each decode step of ZONOS3-Mini's backbone (gated-delta-net and attention layers with a mixture-of-experts FFN) advances up to 256 passages by one frame, 1/15 s of audio, and the sampler picks that frame's 10 codebook tokens. When a passage finishes, the ZAC vocoder turns its tokens into a 44.1 kHz waveform (`keep2` is Zyphra's pruned 10-layer decoder, `full` the original 80-layer one), which is mastered on the CPU and written to its own WAV file.
 
 ## 2. Continuous batching
 
@@ -61,7 +61,7 @@ Fixed batches stall on books because short dialogue finishes long before dense p
   </picture>
 </p>
 
-Because the whole book shares one narrator voice, the voice prompt's [KV cache](https://huggingface.co/docs/transformers/kv_cache) is computed once on the GPU and reused by every slot, which cuts prefill by **3.1×**. Each slot's KV cache is sized to the longest passage it can hold (`slot_cap = 1,536` rows vs. `sglang-omni`'s `8,192`), so 256 slots peak at **4.5 GB** of VRAM with `keep2` and **6.5 GB** with `full`; `sglang-omni` uses **20.0 GB** at 64 requests on the same 24 GB L4.
+Because every passage shares one narrator voice, the voice prompt's [KV cache](https://huggingface.co/docs/transformers/kv_cache) is computed once on the GPU and reused by every slot, which cuts prefill by **3.1×**. Each slot's KV cache is sized to the longest passage it can hold (`slot_cap = 1,536` rows vs. `sglang-omni`'s `8,192`), so 256 slots peak at **4.5 GB** of VRAM with `keep2` and **6.5 GB** with `full`; `sglang-omni` uses **20.0 GB** at 64 requests on the same 24 GB L4.
 
 With 128 continuously batched slots in a dedicated batch binary (`zonos3-batch`), the GPU time per second of audio falls from 155 to **5.79 ms** and the book synthesizes at **173×** real time, within reach of `sglang-omni`'s 235×.
 
@@ -139,22 +139,48 @@ Each step removed the largest block left by the one before it: the idle GPU, the
 
 ## Quickstart
 
-Convert an EPUB into a chaptered M4B with the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4; weights bundled):
+Write one passage per line, with an `id` that names its output file and an optional `seed`:
 
-```bash
-# Default: F16 backbone + full 80-layer ZAC decoder (129× real time end to end on an L4)
-docker run --rm --gpus all -v "$(pwd)/books:/books" \
-  ghcr.io/hectorrguez/zonos3-audiobook:latest /books/my-book.epub -o /books/my-book.m4b --voice rupert
-
-# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder (327× real time end to end on an L4)
-docker run --rm --gpus all -v "$(pwd)/books:/books" \
-  ghcr.io/hectorrguez/zonos3-audiobook:keep2 /books/my-book.epub -o /books/my-book.m4b --voice rupert
+```jsonl
+{"id": "ch01-0001", "input": "It was a bright cold day in April, and the clocks were striking thirteen."}
+{"id": "ch01-0002", "input": "Winston Smith slipped quickly through the glass doors.", "seed": 42}
 ```
 
-- **Bundled voices:** `rupert` (English UK) and `savannah` (English US), or pass `--voice-codes /books/voice.codes.npy --language en_us` for any custom speaker file.
-- **Resumable runs:** add `--work-dir /books/work` to checkpoint chunks across restarts.
+Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4; weights bundled):
+
+```bash
+# Default: F16 backbone + full 80-layer ZAC decoder
+docker run --rm --gpus all -v "$(pwd)/work:/work" \
+  ghcr.io/hectorrguez/zonos3-batch:latest --voice rupert --out-dir out requests.jsonl
+
+# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder
+docker run --rm --gpus all -v "$(pwd)/work:/work" \
+  ghcr.io/hectorrguez/zonos3-batch:keep2 --voice rupert --out-dir out requests.jsonl
+```
+
+Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is printed on stdout as soon as it finishes, so a caller can package audio while later passages are still synthesizing:
+
+```jsonl
+{"id": "ch01-0001", "path": "out/ch01-0001.wav", "audio_s": 4.92, "samples": 216972, "sha256": "…"}
+{"done": true, "stopped": false, "passages": 2, …}
+```
+
+- **One narrator per run:** the voice and sampling are process flags (`--temperature`, `--top-k`, `--top-p`, `--repetition-penalty`, `--max-new-tokens`), so every passage reuses the voice's KV cache. Passages are admitted in file order.
+- **Voices:** `rupert` (English UK) and `savannah` (English US) are bundled; pass `--voice /work/voice.codes.npy --language en_us` for any custom speaker file.
+- **Mastering:** each passage gets a 60 Hz high-pass, the voice's calibrated gain (`--gain-db`) and a true-peak limiter at `--ceiling-dbtp` (−3 dBTP by default).
+- **Stopping:** SIGTERM or SIGINT stops admitting new passages, finishes the ones in flight and ends with `{"done": true, "stopped": true}`.
+- **From Python:** `pip install git+https://github.com/HectorRguez/zonos3-batch` gives a small wrapper around the binary:
+
+  ```python
+  from zonos3_batch import Engine
+
+  stats = Engine("rupert").run(
+      [{"id": "0001", "input": "Hello there."}],
+      "out",
+      on_result=lambda r: print(r["path"], r["audio_s"]),
+  )
+  ```
 - **Building from source:** pass `--build-arg ZAC_VARIANT=full` (default) or `--build-arg ZAC_VARIANT=keep2` to `docker build`.
-- **Mastering and encoding:** each passage is mastered inside `zonos3-batch` as the vocoder finishes it (60 Hz high-pass, the voice's calibrated `gain_db`, a true-peak limiter at −3 dBTP), and the book is AAC-encoded on spare CPU cores in segments while later chapters synthesize. The default encoder is FFmpeg's native AAC at 96 kbps; set `AUDIOBOOK_AAC_ENCODER=fdkaac` to use the `fdkaac` CLI instead and `AUDIOBOOK_AAC_BITRATE` to change the bitrate.
 
 ## Samples
 

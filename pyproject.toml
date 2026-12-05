@@ -3,28 +3,18 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "zonos3-audiobook"
-version = "0.1.0"
-description = "High-throughput EPUB to 44.1 kHz chaptered M4B audiobook engine powered by Zyphra/ZONOS3-Mini"
+name = "zonos3-batch"
+version = "0.2.0"
+description = "Python wrapper for zonos3-batch: offline, high-throughput ZONOS3-Mini text-to-speech with one narrator voice"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
-dependencies = [
-    "defusedxml>=0.7.1",
-]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
-[project.scripts]
-zonos3-audiobook = "zonos3_audiobook.cli:main"
-
 [project.urls]
-Homepage = "https://github.com/HectorRguez/zonos3-audiobook"
-"Hosted Service" = "https://audioepub.com"
+Homepage = "https://github.com/HectorRguez/zonos3-batch"
 
 [tool.setuptools.packages.find]
-include = ["zonos3_audiobook*"]
-
-[tool.setuptools.package-data]
-zonos3_audiobook = ["voices.json"]
+include = ["zonos3_batch*"]

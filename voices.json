@@ -1,0 +1,12 @@
+{
+  "rupert": {
+    "codes": "English/Rupert_en-British_M_1.codes.npy",
+    "language": "en_gb",
+    "gain_db": {"zac-keep2": 8.0, "zac-full": 8.6}
+  },
+  "savannah": {
+    "codes": "English/Savannah_en-American_F_1.codes.npy",
+    "language": "en_us",
+    "gain_db": 12.8
+  }
+}

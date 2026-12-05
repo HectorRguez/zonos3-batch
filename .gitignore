@@ -13,3 +13,4 @@ books/
 *.gguf
 *.npy
 .DS_Store
+work/

@@ -1,38 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 280" width="896" height="280" role="img" aria-label="Warm synthesis throughput of a 16.5-hour book on an NVIDIA L4. ebook2audiobook 6.3x, Zyphra zonos3-server with 8 concurrent requests 25.9x, sglang-omni full 99.0x, zonos3-audiobook full 135.1x, sglang-omni keep2 234.8x, zonos3-audiobook keep2 363.7x.">
-  <title>NVIDIA L4 · Synthesis throughput on a 16.5 h book (× real time, warm)</title>
-  <defs><linearGradient id="z3-bench-peak" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3fb984" /><stop offset="72%" stop-color="#349e72" /><stop offset="100%" stop-color="#e3b341" /></linearGradient><pattern id="z3-ph-muted" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#1e2229" /><rect width="2.5" height="5" fill="#484f58" /></pattern><pattern id="z3-ph-ours" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#1b4036" /><rect width="2.5" height="5" fill="#3fb984" /></pattern></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 388" width="896" height="388" role="img" aria-label="Synthesis throughput of a 16.5-hour book on an NVIDIA L4, warm (model loaded) and cold (boot included). Zyphra zonos3-server with 8 concurrent requests 25.9x warm and cold. sglang-omni full 99.0x warm, 71.1x cold (235 s boot). zonos3-batch full 135.1x warm, 132.6x cold (8 s boot). sglang-omni keep2 234.8x warm, 130.8x cold (201 s boot). zonos3-batch keep2 363.7x warm, 347.7x cold (8 s boot).">
+  <title>NVIDIA L4 · Synthesis throughput on a 16.5 h book, warm and cold</title>
+  <defs><linearGradient id="z3-peak-dark" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3fb984" /><stop offset="72%" stop-color="#349e72" /><stop offset="100%" stop-color="#e3b341" /></linearGradient><pattern id="z3-cold-dark" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent" /><rect width="2.2" height="6" fill="#0d1117" fill-opacity="0.35" /></pattern></defs>
   <style>text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; }</style>
-  <g transform="translate(0,6.0)">
-    <rect x="0" y="0" width="26" height="26" rx="6" fill="#c8baa0" stroke="#5c5446" stroke-width="0.75" />
-    <g transform="translate(-1,-1) scale(0.96)">
-      <rect x="4" y="6.6" width="21" height="16.2" rx="1.8" fill="#1f2326" />
-      <path d="M5.5 7.8 C8.7 6.8 11.9 7.2 14.2 8.5 L14.2 21.0 C11.9 19.9 8.7 19.6 5.5 20.5 Z" fill="#f6eedd" />
-      <line x1="7.1" y1="10.6" x2="12.6" y2="11.1" stroke="#c2b69d" stroke-width="1.05" stroke-linecap="round" />
-      <line x1="7.1" y1="13.0" x2="12.6" y2="13.5" stroke="#c2b69d" stroke-width="1.05" stroke-linecap="round" />
-      <line x1="7.1" y1="15.4" x2="12.6" y2="15.9" stroke="#c2b69d" stroke-width="1.05" stroke-linecap="round" />
-      <line x1="7.1" y1="17.8" x2="12.6" y2="18.3" stroke="#c2b69d" stroke-width="1.05" stroke-linecap="round" />
-      <path d="M14.8 8.5 C17.1 7.2 20.3 6.8 23.5 7.8 L23.5 20.5 C20.3 19.6 17.1 19.9 14.8 21.0 Z" fill="#24272a" />
-      <rect x="15.7" y="18.1" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="15.7" y="16.2" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="15.7" y="14.3" width="2.0" height="1.5" rx="0.3" fill="#b7e817" />
-      <rect x="15.7" y="12.4" width="2.0" height="1.5" rx="0.3" fill="#f59614" />
-      <rect x="18.3" y="18.1" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="18.3" y="16.2" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="18.3" y="14.3" width="2.0" height="1.5" rx="0.3" fill="#d8eb17" />
-      <rect x="18.3" y="12.4" width="2.0" height="1.5" rx="0.3" fill="#f59614" />
-      <rect x="18.3" y="10.5" width="2.0" height="1.5" rx="0.3" fill="#ef3c19" />
-      <rect x="20.9" y="18.1" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="20.9" y="16.2" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="20.9" y="14.3" width="2.0" height="1.5" rx="0.3" fill="#22d42e" />
-      <rect x="20.9" y="12.4" width="2.0" height="1.5" rx="0.3" fill="#e5e817" />
-      <rect x="20.9" y="10.5" width="2.0" height="1.5" rx="0.3" fill="#f59614" />
-      <rect x="20.9" y="8.6" width="2.0" height="1.5" rx="0.3" fill="#ef3c19" />
-    </g>
-  </g>
-  <text x="36.0" y="23.5" font-size="13.5" font-weight="700" fill="#9198a1">ebook2audiobook · ZONOS3-Mini</text>
-  <rect x="296.0" y="13.0" width="12.0" height="12" rx="6.0" fill="#484f58" />
-  <text x="896.0" y="23.8" text-anchor="end" font-size="13.5" font-weight="700" fill="#9198a1">6.3× RT</text>
-  <g transform="translate(0,48.0)">
+  <text x="0.0" y="14.0" font-size="11" font-weight="600" fill="#9198a1" letter-spacing="0.3">ENGINE · NVIDIA L4</text>
+  <text x="300.0" y="14.0" font-size="11" font-weight="600" fill="#9198a1" letter-spacing="0.3">THROUGHPUT ON A 16.5 h BOOK, WARM VS COLD (× REAL TIME)</text>
+  <text x="896.0" y="14.0" text-anchor="end" font-size="11" font-weight="600" fill="#9198a1" letter-spacing="0.3">BOOK TAKES</text>
+  <g transform="translate(0,44.0)">
     <rect x="0" y="0" width="26" height="26" rx="6" fill="#181d24" stroke="#30363d" stroke-width="0.75" />
     <g transform="translate(4.3,6.0) scale(0.078)" fill="#e6edf3">
       <path d="M0 84L112 135L224 84L220 96L132 137.5C121 144 115.007 153.012 112 164C109 153 103 143 92 137.5L4 96L0 84Z" />
@@ -40,11 +13,19 @@
       <path d="M52 12L48 0L112 29L176 0L172.5 12L132 31.5C119.834 38.4119 115.001 47.0057 112 58C109.023 46.9907 103.919 38.5163 92 31.5L52 12Z" />
     </g>
   </g>
-  <text x="36.0" y="65.5" font-size="13.5" font-weight="700" fill="#9198a1">Zyphra zonos3-server · 8 requests</text>
-  <rect x="296.0" y="55.0" width="36.3" height="12" rx="6.0" fill="#484f58" />
-  <text x="896.0" y="65.8" text-anchor="end" font-size="13.5" font-weight="700" fill="#9198a1">25.9× RT</text>
-  <line x1="0" y1="87" x2="896" y2="87" stroke="#30363d" stroke-width="1" stroke-dasharray="3,3" />
-  <g transform="translate(0,102.0)">
+  <text x="36.0" y="57.0" font-size="13" font-weight="700" fill="#9198a1">Zyphra zonos3-server</text>
+  <text x="36.0" y="73.0" font-size="10.5" font-weight="500" fill="#9198a1">8 requests · 1–3 s boot</text>
+  <rect x="300.0" y="40.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="40.0" width="28.5" height="12" rx="6" fill="#484f58" />
+  <text x="772.0" y="50.5" text-anchor="end" font-size="12.5" font-weight="800" fill="#e6edf3">25.9×</text>
+  <text x="896.0" y="50.5" text-anchor="end" font-size="12" font-weight="700" fill="#9198a1">38 m 13 s</text>
+  <rect x="300.0" y="60.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="60.0" width="28.5" height="12" rx="6" fill="#30363e" />
+  <rect x="300.0" y="60.0" width="28.5" height="12" rx="6" fill="url(#z3-cold-dark)" />
+  <text x="772.0" y="70.5" text-anchor="end" font-size="11.5" font-weight="600" fill="#9198a1">25.9×</text>
+  <text x="896.0" y="70.5" text-anchor="end" font-size="11.5" font-weight="500" fill="#9198a1">38 m 13 s</text>
+  <line x1="0" y1="94" x2="896" y2="94" stroke="#30363d" stroke-width="1" stroke-dasharray="3,3" />
+  <g transform="translate(0,116.0)">
     <rect x="0" y="0" width="26" height="26" rx="6" fill="#261714" stroke="#5c3329" stroke-width="0.75" />
     <g stroke="#e57a55" stroke-linecap="round" stroke-linejoin="round">
       <path d="M13 17.5 C13 14.3 10.6 13.0 8.5 12.6" fill="none" stroke-width="1.35" />
@@ -55,38 +36,75 @@
       <path d="M10.9 19.0 L10.0 19.9 L10.9 20.8 M15.1 19.0 L16.0 19.9 L15.1 20.8 M13.4 18.8 L12.6 21.0" fill="none" stroke-width="0.95" />
     </g>
   </g>
-  <text x="36.0" y="119.5" font-size="13.5" font-weight="700" fill="#9198a1">sglang-omni · full</text>
-  <rect x="296.0" y="109.0" width="138.8" height="12" rx="6.0" fill="#484f58" />
-  <text x="896.0" y="119.8" text-anchor="end" font-size="13.5" font-weight="700" fill="#9198a1">99.0× RT</text>
-  <g transform="translate(0,144.0)">
+  <text x="36.0" y="129.0" font-size="13" font-weight="700" fill="#9198a1">sglang-omni · full</text>
+  <text x="36.0" y="145.0" font-size="10.5" font-weight="500" fill="#9198a1">~19 GB image · 235 s boot</text>
+  <rect x="300.0" y="112.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="112.0" width="108.9" height="12" rx="6" fill="#484f58" />
+  <text x="772.0" y="122.5" text-anchor="end" font-size="12.5" font-weight="800" fill="#e6edf3">99.0×</text>
+  <text x="896.0" y="122.5" text-anchor="end" font-size="12" font-weight="700" fill="#9198a1">10 m 00 s</text>
+  <rect x="300.0" y="132.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="132.0" width="78.2" height="12" rx="6" fill="#30363e" />
+  <rect x="300.0" y="132.0" width="78.2" height="12" rx="6" fill="url(#z3-cold-dark)" />
+  <text x="772.0" y="142.5" text-anchor="end" font-size="11.5" font-weight="600" fill="#9198a1">71.1×</text>
+  <text x="896.0" y="142.5" text-anchor="end" font-size="11.5" font-weight="500" fill="#9198a1">13 m 55 s</text>
+  <g transform="translate(0,178.0)">
+    <g transform="scale(0.40625)">
+      <defs><radialGradient id="dg-8" cx="32" cy="32" r="29.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3b3632"/><stop offset=".4" stop-color="#1d1a18"/><stop offset="1" stop-color="#090807"/></radialGradient><radialGradient id="dl-8" cx="29.64" cy="29.05" r="12.39" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe59a"/><stop offset=".7" stop-color="#e9b949"/><stop offset="1" stop-color="#b07f25"/></radialGradient><clipPath id="dc-8"><circle cx="32" cy="32" r="29.5"/></clipPath></defs><circle cx="32" cy="32" r="29.5" fill="url(#dg-8)"/><circle cx="32" cy="32" r="13.28" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="16.46" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="19.65" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="22.83" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="26.02" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><g clip-path="url(#dc-8)" fill="#fff"><path d="M32 32L2.59 18.29A32.45 32.45 0 0 1 19.32 2.13z" opacity="0.07"/><path d="M32 32L4.18 15.29A32.45 32.45 0 0 1 16.27 3.62z" opacity="0.09"/><path d="M32 32L6.08 12.47A32.45 32.45 0 0 1 13.39 5.42z" opacity="0.11"/><path d="M32 32L7.88 10.29A32.45 32.45 0 0 1 11.14 7.14z" opacity="0.12"/><path d="M32 32L61.41 45.71A32.45 32.45 0 0 1 44.68 61.87z" opacity="0.07"/><path d="M32 32L59.82 48.71A32.45 32.45 0 0 1 47.73 60.38z" opacity="0.09"/><path d="M32 32L57.92 51.53A32.45 32.45 0 0 1 50.61 58.58z" opacity="0.11"/><path d="M32 32L56.12 53.71A32.45 32.45 0 0 1 52.86 56.86z" opacity="0.12"/></g><circle cx="32" cy="32" r="29.06" fill="none" stroke="#fff" stroke-width="0.89" opacity=".22"/><circle cx="32" cy="32" r="30.3" fill="none" stroke="#f3ead8" stroke-width="1.6"/><circle cx="32" cy="32" r="11.51" fill="url(#dl-8)"/><circle cx="32" cy="32" r="8.26" fill="none" stroke="#7c2d23" stroke-width="0.83" opacity=".8"/><circle cx="32" cy="32" r="2.51" fill="#0c0a09"/>
+    </g>
+  </g>
+  <text x="36.0" y="191.0" font-size="13" font-weight="700" fill="#e6edf3">zonos3-batch · full (default)</text>
+  <text x="36.0" y="207.0" font-size="10.5" font-weight="500" fill="#9198a1">3.8 GB image · 8 s boot</text>
+  <rect x="300.0" y="174.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="174.0" width="148.6" height="12" rx="6" fill="#3fb984" />
+  <text x="772.0" y="184.5" text-anchor="end" font-size="12.5" font-weight="800" fill="#3fb984">135.1×</text>
+  <text x="896.0" y="184.5" text-anchor="end" font-size="12" font-weight="700" fill="#e6edf3">7 m 20 s</text>
+  <rect x="300.0" y="194.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="194.0" width="145.8" height="12" rx="6" fill="#296d53" />
+  <rect x="300.0" y="194.0" width="145.8" height="12" rx="6" fill="url(#z3-cold-dark)" />
+  <text x="772.0" y="204.5" text-anchor="end" font-size="11.5" font-weight="600" fill="#9198a1">132.6×</text>
+  <text x="896.0" y="204.5" text-anchor="end" font-size="11.5" font-weight="500" fill="#9198a1">7 m 28 s</text>
+  <line x1="0" y1="228" x2="896" y2="228" stroke="#30363d" stroke-width="1" stroke-dasharray="3,3" />
+  <g transform="translate(0,250.0)">
+    <rect x="0" y="0" width="26" height="26" rx="6" fill="#261714" stroke="#5c3329" stroke-width="0.75" />
+    <g stroke="#e57a55" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 17.5 C13 14.3 10.6 13.0 8.5 12.6" fill="none" stroke-width="1.35" />
+      <path d="M12.2 14.4 C15.2 14.2 17.8 12.2 18.2 9.4" fill="none" stroke-width="1.35" />
+      <circle cx="7.2" cy="12.2" r="2.6" fill="#47251c" stroke-width="1.25" />
+      <circle cx="18.3" cy="7.2" r="2.6" fill="#47251c" stroke-width="1.25" />
+      <rect x="8.6" y="17.5" width="8.8" height="4.8" rx="1.1" fill="#47251c" stroke-width="1.15" />
+      <path d="M10.9 19.0 L10.0 19.9 L10.9 20.8 M15.1 19.0 L16.0 19.9 L15.1 20.8 M13.4 18.8 L12.6 21.0" fill="none" stroke-width="0.95" />
+    </g>
+  </g>
+  <text x="36.0" y="263.0" font-size="13" font-weight="700" fill="#9198a1">sglang-omni · keep2</text>
+  <text x="36.0" y="279.0" font-size="10.5" font-weight="500" fill="#9198a1">~19 GB image · 201 s boot</text>
+  <rect x="300.0" y="246.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="246.0" width="258.2" height="12" rx="6" fill="#484f58" />
+  <text x="772.0" y="256.5" text-anchor="end" font-size="12.5" font-weight="800" fill="#e6edf3">234.8×</text>
+  <text x="896.0" y="256.5" text-anchor="end" font-size="12" font-weight="700" fill="#9198a1">4 m 13 s</text>
+  <rect x="300.0" y="266.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="266.0" width="143.9" height="12" rx="6" fill="#30363e" />
+  <rect x="300.0" y="266.0" width="143.9" height="12" rx="6" fill="url(#z3-cold-dark)" />
+  <text x="772.0" y="276.5" text-anchor="end" font-size="11.5" font-weight="600" fill="#9198a1">130.8×</text>
+  <text x="896.0" y="276.5" text-anchor="end" font-size="11.5" font-weight="500" fill="#9198a1">7 m 34 s</text>
+  <g transform="translate(0,312.0)">
     <g transform="scale(0.40625)">
       <defs><radialGradient id="dg-10" cx="32" cy="32" r="29.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3b3632"/><stop offset=".4" stop-color="#1d1a18"/><stop offset="1" stop-color="#090807"/></radialGradient><radialGradient id="dl-10" cx="29.64" cy="29.05" r="12.39" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe59a"/><stop offset=".7" stop-color="#e9b949"/><stop offset="1" stop-color="#b07f25"/></radialGradient><clipPath id="dc-10"><circle cx="32" cy="32" r="29.5"/></clipPath></defs><circle cx="32" cy="32" r="29.5" fill="url(#dg-10)"/><circle cx="32" cy="32" r="13.28" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="16.46" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="19.65" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="22.83" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="26.02" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><g clip-path="url(#dc-10)" fill="#fff"><path d="M32 32L2.59 18.29A32.45 32.45 0 0 1 19.32 2.13z" opacity="0.07"/><path d="M32 32L4.18 15.29A32.45 32.45 0 0 1 16.27 3.62z" opacity="0.09"/><path d="M32 32L6.08 12.47A32.45 32.45 0 0 1 13.39 5.42z" opacity="0.11"/><path d="M32 32L7.88 10.29A32.45 32.45 0 0 1 11.14 7.14z" opacity="0.12"/><path d="M32 32L61.41 45.71A32.45 32.45 0 0 1 44.68 61.87z" opacity="0.07"/><path d="M32 32L59.82 48.71A32.45 32.45 0 0 1 47.73 60.38z" opacity="0.09"/><path d="M32 32L57.92 51.53A32.45 32.45 0 0 1 50.61 58.58z" opacity="0.11"/><path d="M32 32L56.12 53.71A32.45 32.45 0 0 1 52.86 56.86z" opacity="0.12"/></g><circle cx="32" cy="32" r="29.06" fill="none" stroke="#fff" stroke-width="0.89" opacity=".22"/><circle cx="32" cy="32" r="30.3" fill="none" stroke="#f3ead8" stroke-width="1.6"/><circle cx="32" cy="32" r="11.51" fill="url(#dl-10)"/><circle cx="32" cy="32" r="8.26" fill="none" stroke="#7c2d23" stroke-width="0.83" opacity=".8"/><circle cx="32" cy="32" r="2.51" fill="#0c0a09"/>
     </g>
   </g>
-  <text x="36.0" y="161.5" font-size="13.5" font-weight="700" fill="#e6edf3">zonos3-audiobook · full (default)</text>
-  <rect x="296.0" y="150.0" width="189.4" height="14" rx="7.0" fill="#3fb984" />
-  <text x="896.0" y="161.8" text-anchor="end" font-size="14" font-weight="800" fill="#3fb984">135.1× RT</text>
-  <line x1="0" y1="183" x2="896" y2="183" stroke="#30363d" stroke-width="1" stroke-dasharray="3,3" />
-  <g transform="translate(0,198.0)">
-    <rect x="0" y="0" width="26" height="26" rx="6" fill="#261714" stroke="#5c3329" stroke-width="0.75" />
-    <g stroke="#e57a55" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M13 17.5 C13 14.3 10.6 13.0 8.5 12.6" fill="none" stroke-width="1.35" />
-      <path d="M12.2 14.4 C15.2 14.2 17.8 12.2 18.2 9.4" fill="none" stroke-width="1.35" />
-      <circle cx="7.2" cy="12.2" r="2.6" fill="#47251c" stroke-width="1.25" />
-      <circle cx="18.3" cy="7.2" r="2.6" fill="#47251c" stroke-width="1.25" />
-      <rect x="8.6" y="17.5" width="8.8" height="4.8" rx="1.1" fill="#47251c" stroke-width="1.15" />
-      <path d="M10.9 19.0 L10.0 19.9 L10.9 20.8 M15.1 19.0 L16.0 19.9 L15.1 20.8 M13.4 18.8 L12.6 21.0" fill="none" stroke-width="0.95" />
-    </g>
-  </g>
-  <text x="36.0" y="215.5" font-size="13.5" font-weight="700" fill="#9198a1">sglang-omni · keep2</text>
-  <rect x="296.0" y="205.0" width="329.2" height="12" rx="6.0" fill="#484f58" />
-  <text x="896.0" y="215.8" text-anchor="end" font-size="13.5" font-weight="700" fill="#9198a1">234.8× RT</text>
-  <g transform="translate(0,240.0)">
-    <g transform="scale(0.40625)">
-      <defs><radialGradient id="dg-12" cx="32" cy="32" r="29.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3b3632"/><stop offset=".4" stop-color="#1d1a18"/><stop offset="1" stop-color="#090807"/></radialGradient><radialGradient id="dl-12" cx="29.64" cy="29.05" r="12.39" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe59a"/><stop offset=".7" stop-color="#e9b949"/><stop offset="1" stop-color="#b07f25"/></radialGradient><clipPath id="dc-12"><circle cx="32" cy="32" r="29.5"/></clipPath></defs><circle cx="32" cy="32" r="29.5" fill="url(#dg-12)"/><circle cx="32" cy="32" r="13.28" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="16.46" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="19.65" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="22.83" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><circle cx="32" cy="32" r="26.02" fill="none" stroke="#fff" stroke-width="0.64" opacity=".09"/><g clip-path="url(#dc-12)" fill="#fff"><path d="M32 32L2.59 18.29A32.45 32.45 0 0 1 19.32 2.13z" opacity="0.07"/><path d="M32 32L4.18 15.29A32.45 32.45 0 0 1 16.27 3.62z" opacity="0.09"/><path d="M32 32L6.08 12.47A32.45 32.45 0 0 1 13.39 5.42z" opacity="0.11"/><path d="M32 32L7.88 10.29A32.45 32.45 0 0 1 11.14 7.14z" opacity="0.12"/><path d="M32 32L61.41 45.71A32.45 32.45 0 0 1 44.68 61.87z" opacity="0.07"/><path d="M32 32L59.82 48.71A32.45 32.45 0 0 1 47.73 60.38z" opacity="0.09"/><path d="M32 32L57.92 51.53A32.45 32.45 0 0 1 50.61 58.58z" opacity="0.11"/><path d="M32 32L56.12 53.71A32.45 32.45 0 0 1 52.86 56.86z" opacity="0.12"/></g><circle cx="32" cy="32" r="29.06" fill="none" stroke="#fff" stroke-width="0.89" opacity=".22"/><circle cx="32" cy="32" r="30.3" fill="none" stroke="#f3ead8" stroke-width="1.6"/><circle cx="32" cy="32" r="11.51" fill="url(#dl-12)"/><circle cx="32" cy="32" r="8.26" fill="none" stroke="#7c2d23" stroke-width="0.83" opacity=".8"/><circle cx="32" cy="32" r="2.51" fill="#0c0a09"/>
-    </g>
-  </g>
-  <text x="36.0" y="257.5" font-size="13.5" font-weight="700" fill="#e6edf3">zonos3-audiobook · keep2</text>
-  <rect x="296.0" y="246.0" width="510.0" height="14" rx="7.0" fill="url(#z3-bench-peak)" />
-  <text x="896.0" y="257.8" text-anchor="end" font-size="14" font-weight="800" fill="#3fb984">363.7× RT</text>
+  <text x="36.0" y="325.0" font-size="13" font-weight="700" fill="#e6edf3">zonos3-batch · keep2</text>
+  <text x="36.0" y="341.0" font-size="10.5" font-weight="500" fill="#9198a1">2.2 GB image · 8 s boot</text>
+  <rect x="300.0" y="308.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="308.0" width="400.0" height="12" rx="6" fill="url(#z3-peak-dark)" />
+  <text x="772.0" y="318.5" text-anchor="end" font-size="12.5" font-weight="800" fill="#3fb984">363.7×</text>
+  <text x="896.0" y="318.5" text-anchor="end" font-size="12" font-weight="700" fill="#e6edf3">2 m 43 s</text>
+  <rect x="300.0" y="328.0" width="400.0" height="12" rx="6" fill="#161b22" />
+  <rect x="300.0" y="328.0" width="382.4" height="12" rx="6" fill="#225f49" />
+  <rect x="300.0" y="328.0" width="382.4" height="12" rx="6" fill="url(#z3-cold-dark)" />
+  <text x="772.0" y="338.5" text-anchor="end" font-size="11.5" font-weight="600" fill="#9198a1">347.7×</text>
+  <text x="896.0" y="338.5" text-anchor="end" font-size="11.5" font-weight="500" fill="#9198a1">2 m 51 s</text>
+  <rect x="300.0" y="372" width="16" height="10" rx="5" fill="#3fb984" />
+  <text x="322.0" y="381.0" font-size="11" font-weight="500" fill="#9198a1">Warm: model already loaded</text>
+  <rect x="500" y="372" width="16" height="10" rx="5" fill="#296d53" />
+  <rect x="500" y="372" width="16" height="10" rx="5" fill="url(#z3-cold-dark)" />
+  <text x="522.0" y="381.0" font-size="11" font-weight="500" fill="#9198a1">Cold: boot + synthesis</text>
 </svg>

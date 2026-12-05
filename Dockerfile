@@ -60,11 +60,11 @@ RUN cmake -B build \
       -DCMAKE_CXX_FLAGS="-O3 -march=x86-64-v3" \
     && cmake --build build --target zonos3-batch-core zonos3-prepack -j"$(nproc)"
 
-# Convert unquantized LM -> F16 GGUF and pre-pack ZAC decoder (F32->F16 MAT weights, zero cold-start CPU conversion)
+# Convert unquantized LM -> F16 GGUF and pre-pack ZAC decoder as zac-<variant>.gguf (F32->F16 MAT weights, zero cold-start CPU conversion)
 RUN mkdir -p /models/gguf/voices/English \
     && ZAC_FILE=$([ "${ZAC_VARIANT}" = "keep2" ] && echo "zac-keep2.gguf" || echo "zac.gguf") \
     && python3 /src/zonos3/tools/convert_gguf.py lm /models-raw/lm/zonos3_mini --outtype f16 -o /models/gguf/backbone-f16.gguf \
-    && ./build/zonos3-prepack "/models-raw/gguf/${ZAC_FILE}" "/models/gguf/${ZAC_FILE}" \
+    && ./build/zonos3-prepack "/models-raw/gguf/${ZAC_FILE}" "/models/gguf/zac-${ZAC_VARIANT}.gguf" \
     && cp /models-raw/gguf/voices/English/Rupert_en-British_M_1.codes.npy /models-raw/gguf/voices/English/Savannah_en-American_F_1.codes.npy /models/gguf/voices/English/ \
     && ls -lh /models/gguf/ /models/gguf/voices/English/
 
@@ -80,38 +80,36 @@ RUN mkdir -p /cuda-libs \
     && cp -a /usr/local/cuda/lib64/libcudart.so.12* /usr/local/cuda/lib64/libcublas.so.12* /usr/local/cuda/lib64/libcublasLt.so.12* /cuda-libs/ \
     && ls -lh /cuda-libs/
 
-# Ultra-slim PyTorch-less Ubuntu 24.04 runtime image (~4.7 GB unpacked full / ~2.9 GB keep2)
+# Ultra-slim PyTorch-less Ubuntu 24.04 runtime image: the zonos3-batch binary, CUDA libraries and models only
 FROM ubuntu:24.04 AS runtime
 
-LABEL org.opencontainers.image.source="https://github.com/HectorRguez/zonos3-audiobook" \
-      org.opencontainers.image.description="Fast offline EPUB-to-M4B audiobook generator powered by Zyphra ZONOS3-Mini" \
+ARG ZAC_VARIANT=full
+
+LABEL org.opencontainers.image.source="https://github.com/HectorRguez/zonos3-batch" \
+      org.opencontainers.image.description="Offline, high-throughput ZONOS3-Mini text-to-speech with one narrator voice (C++/ggml-cuda, no PyTorch)" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONUNBUFFERED=1 \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
-    LD_LIBRARY_PATH=/usr/local/lib/cuda
+    LD_LIBRARY_PATH=/usr/local/lib/cuda \
+    ZONOS3_MODEL=/models/gguf/backbone-f16.gguf \
+    ZONOS3_ZAC=/models/gguf/zac-${ZAC_VARIANT}.gguf \
+    ZONOS3_VOICES=/models/gguf/voices
 
-WORKDIR /app
-COPY pyproject.toml README.md /app/
-COPY zonos3_audiobook /app/zonos3_audiobook
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 python3-pip ffmpeg ca-certificates libgomp1 \
-    && pip3 install --no-cache-dir --break-system-packages /app \
-    && apt-get purge -y --auto-remove python3-pip \
-    && rm -rf /var/lib/apt/lists/* /root/.cache \
-    && useradd -m -u 10001 worker \
-    && chown -R worker:worker /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 10001 worker
 
 COPY --from=builder /cuda-libs/ /usr/local/lib/cuda/
 RUN echo "/usr/local/lib/cuda" > /etc/ld.so.conf.d/cuda.conf && ldconfig
 
 # COPY --chown avoids duplicating the ~970 MB model layer in a separate RUN chown
 COPY --chown=worker:worker --from=builder /models/gguf /models/gguf
+COPY voices.json /models/gguf/voices/voices.json
 COPY --from=builder /src/zonos3/servers/ggml/build/zonos3-batch /usr/local/bin/zonos3-batch
 
 USER worker
+WORKDIR /work
 
-ENTRYPOINT ["zonos3-audiobook"]
+ENTRYPOINT ["zonos3-batch"]
