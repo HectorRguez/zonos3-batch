@@ -67,9 +67,9 @@ With 128 continuously batched slots in a dedicated batch binary (`zonos3-batch`)
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-plain-dark.svg?v=1" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-plain-light.svg?v=1" />
-    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%." src="assets/step-1-plain-light.svg?v=1" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-plain-dark.svg?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-plain-light.svg?v=2" />
+    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%." src="assets/step-1-plain-light.svg?v=2" width="100%" />
   </picture>
 </p>
 
