@@ -1,0 +1,30 @@
+zonos3-batch
+Copyright (c) 2026 Hector Rodriguez
+Licensed under the MIT License (see LICENSE).
+
+This project builds on the third-party work below. The Docker image ships each
+component's license under /usr/share/licenses/zonos3-batch/.
+
+1. ZONOS3-Mini code (https://github.com/Zyphra/ZONOS3-Mini)
+   Copyright (c) 2026 Zyphra, Inc.
+   SPDX-License-Identifier: MIT
+   cpp/optimize.patch modifies its ggml server (servers/ggml), and
+   cpp/zonos3-batch.cpp and cpp/zonos3-prepack.cpp are built on that code.
+   Its own third-party notices are in its NOTICE file.
+
+2. ggml (https://github.com/ggml-org/ggml)
+   Copyright (c) 2023-2026 The ggml authors
+   SPDX-License-Identifier: MIT
+   cpp/optimize.patch modifies its CUDA backend.
+
+3. zyphra-textnorm (https://github.com/Zyphra/zyphra-textnorm)
+   Copyright (c) 2026 Zyphra, Inc.
+   SPDX-License-Identifier: MIT
+   Linked into the zonos3-batch binary; its NOTICE lists the NeMo-derived
+   (Apache-2.0) grammars it ports.
+
+4. ZONOS3-Mini model weights (https://huggingface.co/Zyphra/ZONOS3-Mini)
+   Copyright (c) 2026 Zyphra, Inc.
+   SPDX-License-Identifier: Apache-2.0
+   Not part of this repository. The Docker image bundles them, converted to
+   F16 GGUF and repacked; that conversion is the only modification.

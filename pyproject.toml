@@ -7,7 +7,7 @@ name = "zonos3-batch"
 version = "0.2.0"
 description = "Python wrapper for zonos3-batch: offline, high-throughput ZONOS3-Mini text-to-speech with one narrator voice"
 readme = "README.md"
-license = {text = "Apache-2.0"}
+license = {text = "MIT"}
 requires-python = ">=3.10"
 
 [project.optional-dependencies]

@@ -1,4 +1,4 @@
-# Multi-stage CUDA 12.6 lean offline batch image for Zyphra/ZONOS3-Mini (Apache 2.0)
+# Multi-stage CUDA 12.6 lean offline batch image for Zyphra/ZONOS3-Mini (code MIT, weights Apache-2.0)
 # Override CUDA_ARCH for your GPU, e.g.:
 #   RTX 40xx / NVIDIA L4 (Ada):  --build-arg CUDA_ARCH=89-real  (default)
 #   RTX 30xx (Ampere):           --build-arg CUDA_ARCH=86-real
@@ -22,7 +22,7 @@ RUN rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.lis
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-# Clone Zyphra/ZONOS3-Mini at pinned Apache 2.0 commit + required submodules only
+# Clone Zyphra/ZONOS3-Mini (MIT) at a pinned commit + required submodules only
 WORKDIR /src
 RUN git init zonos3 \
     && cd zonos3 \
@@ -80,6 +80,14 @@ RUN mkdir -p /cuda-libs \
     && cp -a /usr/local/cuda/lib64/libcudart.so.12* /usr/local/cuda/lib64/libcublas.so.12* /usr/local/cuda/lib64/libcublasLt.so.12* /cuda-libs/ \
     && ls -lh /cuda-libs/
 
+# License texts for everything the image ships (see NOTICE)
+COPY LICENSE NOTICE /licenses/
+RUN cd /src/zonos3 && mkdir -p /licenses/zonos3-mini /licenses/ggml /licenses/zyphra-textnorm \
+    && cp LICENSE NOTICE /licenses/zonos3-mini/ && cp -r third_party/licenses /licenses/zonos3-mini/third_party \
+    && cp servers/ggml/ggml/LICENSE /licenses/ggml/ \
+    && cp third_party/zyphra-textnorm/LICENSE third_party/zyphra-textnorm/NOTICE /licenses/zyphra-textnorm/ \
+    && cp -r third_party/zyphra-textnorm/licenses /licenses/zyphra-textnorm/third_party
+
 # Ultra-slim PyTorch-less Ubuntu 24.04 runtime image: the zonos3-batch binary, CUDA libraries and models only
 FROM ubuntu:24.04 AS runtime
 
@@ -87,7 +95,7 @@ ARG ZAC_VARIANT=full
 
 LABEL org.opencontainers.image.source="https://github.com/HectorRguez/zonos3-batch" \
       org.opencontainers.image.description="Offline, high-throughput ZONOS3-Mini text-to-speech with one narrator voice (C++/ggml-cuda, no PyTorch)" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="MIT AND Apache-2.0"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     NVIDIA_VISIBLE_DEVICES=all \
@@ -108,6 +116,7 @@ RUN echo "/usr/local/lib/cuda" > /etc/ld.so.conf.d/cuda.conf && ldconfig
 COPY --chown=worker:worker --from=builder /models/gguf /models/gguf
 COPY voices.json /models/gguf/voices/voices.json
 COPY --from=builder /src/zonos3/servers/ggml/build/zonos3-batch /usr/local/bin/zonos3-batch
+COPY --from=builder /licenses/ /usr/share/licenses/zonos3-batch/
 
 USER worker
 WORKDIR /work
