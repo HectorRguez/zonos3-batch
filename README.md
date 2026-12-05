@@ -39,13 +39,13 @@ Passages come in as a JSONL file and leave as WAV files; everything in between r
 
 ## 2. Continuous batching
 
-The starting point is Zyphra's `zonos3-server` on stock ggml-cuda: **26×** real time, with the backbone taking half of the GPU's time and the GPU idle for another 41%.
+The starting point is Zyphra's `zonos3-server` on stock ggml-cuda: **26×** real time, with the GPU idle 41% of the time.
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=3" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=3" />
-    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Target: Backbone." src="assets/step-0-light.svg?v=3" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=4" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=4" />
+    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Target: GPU idle." src="assets/step-0-light.svg?v=4" width="100%" />
   </picture>
 </p>
 
@@ -71,9 +71,9 @@ After batching, half of the GPU's time goes to round trips through the host:
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=4" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=4" />
-    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%. Down from 39 ms. Target: Host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=4" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=5" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=5" />
+    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%. Target: Host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=5" width="100%" />
   </picture>
 </p>
 
@@ -99,9 +99,9 @@ The vocoder used to run in the gaps while the backbone waited on the host. With 
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-2-dark.svg?v=3" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-2-light.svg?v=3" />
-    <img alt="With the decode loop on the GPU: 3.84 ms of L4 GPU time per second of audio, 261x real time. Backbone 43%, Vocoder 57%, Host-GPU copies 0.1%, GPU idle 0.2%. Down from 5.79 ms. Target: Vocoder." src="assets/step-2-light.svg?v=3" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-2-dark.svg?v=4" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-2-light.svg?v=4" />
+    <img alt="With the decode loop on the GPU: 3.84 ms of L4 GPU time per second of audio, 261x real time. Backbone 43%, Vocoder 57%, Host-GPU copies 0.1%, GPU idle 0.2%. Target: Vocoder." src="assets/step-2-light.svg?v=4" width="100%" />
   </picture>
 </p>
 
@@ -133,7 +133,7 @@ The GPU time per second of audio falls from 3.84 to **2.75 ms** (**364×**).
   </picture>
 </p>
 
-Each step removed the largest block left by the one before it: the backbone's unshared weight reads, then the host round trips, then the vocoder's share. The backbone and the vocoder now split the GPU roughly evenly and the GPU is idle less than 1% of the time. What's left is hard to shrink without quantization: the largest backbone kernel, the gated-delta-net recurrence, already runs at 87% of the L4's DRAM bandwidth, and the vocoder's time is mostly tensor-core matmuls. Both tiers keep the unquantized F16 backbone and F16 KV cache, and Whisper word error rate, WavLM speaker similarity and UTMOS stay within run-to-run noise of `sglang-omni` (`keep2`: 3.76% vs. 3.63% WER, 97.10 vs. 97.02 similarity, 4.42 vs. 4.44 UTMOS).
+Each step removed the largest block left by the one before it: the idle GPU, then the host round trips, then the vocoder's share. The backbone and the vocoder now split the GPU roughly evenly and the GPU is idle less than 1% of the time. What's left is hard to shrink without quantization: the largest backbone kernel, the gated-delta-net recurrence, already runs at 87% of the L4's DRAM bandwidth, and the vocoder's time is mostly tensor-core matmuls. Both tiers keep the unquantized F16 backbone and F16 KV cache, and Whisper word error rate, WavLM speaker similarity and UTMOS stay within run-to-run noise of `sglang-omni` (`keep2`: 3.76% vs. 3.63% WER, 97.10 vs. 97.02 similarity, 4.42 vs. 4.44 UTMOS).
 
 <sub>Steps 1–3 were rebuilt from this repository's history and run back to back on the 16.5 h book (5,558 passages, narrator `rupert`) in one Modal L4 container; their totals are scaled so the last step matches the 363.7× headline run. The baseline is Zyphra's unmodified `zonos3-server` (commit `a50e141`) on the book's first 62 passages, measured separately. Stage shares come from a Nsight Systems trace of each step: GPU activities that overlap share each instant equally, and host-device copies only count while no kernel is running.</sub>
 
