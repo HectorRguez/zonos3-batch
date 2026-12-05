@@ -2,9 +2,9 @@
 
 Zyphra's online speech server, `zonos3-server`, is ready in 1–3 s but synthesizes at 26× real time (8 concurrent requests). Zyphra recommends [sglang-omni](https://github.com/sgl-project/sglang-omni) for high-throughput applications, but it is built to stay warm 24/7: a cold start takes 3–4 minutes on its ~19 GB image.
 
-The goal of this project is `sglang-omni`'s throughput with the C++ server's boot.
+The goal of this project was matching `sglang-omni`'s throughput with the C++ server's boot.
 
-We present one stripped C++/ggml-cuda binary, with no PyTorch or Python ML runtime and none of the voice-cloning models a live server loads. It is ready in about 8 s from a 2.2 GB image with the weights bundled (3.8 GB with the `full` decoder).
+We present one stripped C++/ggml-cuda binary. It is ready in about 8 s from a 2.2 GB image with the weights bundled (3.8 GB with the `full` decoder).
 
 <p>
   <picture>
