@@ -8,9 +8,9 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=12" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=12" />
-    <img alt="Synthesis throughput of a 16.5-hour book on an NVIDIA L4, warm and cold (boot included): Zyphra zonos3-server 25.9x; sglang-omni full 99.0x warm, 71.1x cold; zonos3-batch full 135.1x warm, 132.6x cold; sglang-omni keep2 234.8x warm, 130.8x cold; zonos3-batch keep2 363.7x warm, 347.7x cold." src="assets/gpu-benchmarks-light.svg?v=12" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=13" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=13" />
+    <img alt="Time to synthesize a 16.5-hour book on an NVIDIA L4, warm (model loaded) and cold (boot included): Zyphra zonos3-server 38 m 13 s; sglang-omni full 10 m 00 s warm, 13 m 55 s cold; zonos3-batch full (default) 7 m 20 s warm, 7 m 28 s cold; sglang-omni keep2 4 m 13 s warm, 7 m 34 s cold; zonos3-batch keep2 2 m 43 s warm, 2 m 51 s cold." src="assets/gpu-benchmarks-light.svg?v=13" width="100%" />
   </picture>
 </p>
 
@@ -39,17 +39,17 @@ Passages come in as a JSONL file and leave as WAV files; everything in between r
 
 ## 2. Continuous batching
 
-The starting point is Zyphra's `zonos3-server` on stock ggml-cuda, synthesizing one passage at a time: **6.4×** real time, with the GPU idle 78% of the time.
+The starting point is Zyphra's `zonos3-server` on stock ggml-cuda: **26×** real time, with the backbone taking half of the GPU's time and the GPU idle for another 41%.
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=1" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=1" />
-    <img alt="Baseline, Zyphra zonos3-server with one passage at a time: 155 ms of L4 GPU time per second of audio, 6.4x real time. GPU idle 78%, backbone 19%, vocoder 2%. Bottleneck: GPU idle." src="assets/step-0-light.svg?v=1" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=2" />
+    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Bottleneck: Backbone." src="assets/step-0-light.svg?v=2" width="100%" />
   </picture>
 </p>
 
-One passage can't fill an L4. Each decode step reads all of the backbone's weights out of GPU memory to produce a single frame, in dozens of tiny kernels with the host in between. Keeping hundreds of passages in flight amortizes every weight read across all of them.
+A few passages at a time can't fill an L4. Each decode step reads all of the backbone's weights out of GPU memory to advance each passage by one frame, in dozens of tiny kernels with the host in between. Keeping hundreds of passages in flight amortizes every weight read across all of them.
 
 Fixed batches stall on books because short dialogue finishes long before dense paragraphs. With [continuous batching](https://www.usenix.org/conference/osdi22/presentation/yu), finished slots are evicted and refilled immediately so the batch stays full from start to finish.
 
@@ -63,7 +63,7 @@ Fixed batches stall on books because short dialogue finishes long before dense p
 
 Because every passage shares one narrator voice, the voice prompt's [KV cache](https://huggingface.co/docs/transformers/kv_cache) is computed once on the GPU and reused by every slot, which cuts prefill by **3.1×**. Each slot's KV cache is sized to the longest passage it can hold (`slot_cap = 1,536` rows vs. `sglang-omni`'s `8,192`), so 256 slots peak at **4.5 GB** of VRAM with `keep2` and **6.5 GB** with `full`; `sglang-omni` uses **20.0 GB** at 64 requests on the same 24 GB L4.
 
-With 128 continuously batched slots in a dedicated batch binary (`zonos3-batch`), the GPU time per second of audio falls from 155 to **5.79 ms** and the book synthesizes at **173×** real time, within reach of `sglang-omni`'s 235×.
+With 128 continuously batched slots in a dedicated batch binary (`zonos3-batch`), the GPU time per second of audio falls from 39 to **5.79 ms** and the book synthesizes at **173×** real time, within reach of `sglang-omni`'s 235×.
 
 ## 3. The decode loop on the GPU
 
@@ -71,9 +71,9 @@ After batching, half of the GPU's time goes to round trips through the host:
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=2" />
-    <img alt="After continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time, down from 155 ms. Backbone 27%, vocoder 22%, host-GPU copies 32%, GPU idle 18%. Bottleneck: host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=2" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=3" />
+    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%. Down from 39 ms. Bottleneck: Host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=3" width="100%" />
   </picture>
 </p>
 
@@ -127,15 +127,15 @@ The GPU time per second of audio falls from 3.84 to **2.75 ms** (**364×**).
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/summary-dark.svg?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/summary-light.svg?v=2" />
-    <img alt="L4 GPU time per second of audio at each step: 0, baseline Zyphra server with one passage at a time: 155 ms, 6.4x real time; 1, continuous batching: 5.79 ms, 173x; 2, decode loop on the GPU: 3.84 ms, 261x; 3, vocoder on the GPU: 2.75 ms, 364x. sglang-omni for reference: 4.26 ms." src="assets/summary-light.svg?v=2" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/summary-dark.svg?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/summary-light.svg?v=3" />
+    <img alt="L4 GPU time per second of audio after each step: 0, Baseline: Zyphra zonos3-server: 39 ms, 25.9x real time; 1, Continuous batching: 5.79 ms, 173x real time; 2, Decode loop on the GPU: 3.84 ms, 261x real time; 3, Vocoder on the GPU: 2.75 ms, 364x real time. The baseline bar is off the scale. sglang-omni for reference: 4.26 ms. Segments: backbone, vocoder, host-GPU copies, GPU idle." src="assets/summary-light.svg?v=3" width="100%" />
   </picture>
 </p>
 
-Each step removed the largest block left by the one before it: the idle GPU, then the host round trips, then the vocoder's share. The backbone and the vocoder now split the GPU roughly evenly and the GPU is idle less than 1% of the time. What's left is hard to shrink without quantization: the largest backbone kernel, the gated-delta-net recurrence, already runs at 87% of the L4's DRAM bandwidth, and the vocoder's time is mostly tensor-core matmuls. Both tiers keep the unquantized F16 backbone and F16 KV cache, and Whisper word error rate, WavLM speaker similarity and UTMOS stay within run-to-run noise of `sglang-omni` (`keep2`: 3.76% vs. 3.63% WER, 97.10 vs. 97.02 similarity, 4.42 vs. 4.44 UTMOS).
+Each step removed the largest block left by the one before it: the backbone's unshared weight reads, then the host round trips, then the vocoder's share. The backbone and the vocoder now split the GPU roughly evenly and the GPU is idle less than 1% of the time. What's left is hard to shrink without quantization: the largest backbone kernel, the gated-delta-net recurrence, already runs at 87% of the L4's DRAM bandwidth, and the vocoder's time is mostly tensor-core matmuls. Both tiers keep the unquantized F16 backbone and F16 KV cache, and Whisper word error rate, WavLM speaker similarity and UTMOS stay within run-to-run noise of `sglang-omni` (`keep2`: 3.76% vs. 3.63% WER, 97.10 vs. 97.02 similarity, 4.42 vs. 4.44 UTMOS).
 
-<sub>Steps 1–3 were rebuilt from this repository's history and run back to back on the 16.5 h book (5,558 passages, narrator `rupert`) in one Modal L4 container; their totals are scaled so the last step matches the 363.7× headline run. The baseline is Zyphra's unmodified `zonos3-server` (commit `a50e141`) serving one request at a time on the first 45 passages, measured separately. Stage shares come from a Nsight Systems trace of each step: GPU activities that overlap share each instant equally, and host-device copies only count while no kernel is running.</sub>
+<sub>Steps 1–3 were rebuilt from this repository's history and run back to back on the 16.5 h book (5,558 passages, narrator `rupert`) in one Modal L4 container; their totals are scaled so the last step matches the 363.7× headline run. The baseline is Zyphra's unmodified `zonos3-server` (commit `a50e141`) on the book's first 62 passages, measured separately. Stage shares come from a Nsight Systems trace of each step: GPU activities that overlap share each instant equally, and host-device copies only count while no kernel is running.</sub>
 
 ## Quickstart
 
