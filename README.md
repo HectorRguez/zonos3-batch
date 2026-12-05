@@ -43,9 +43,9 @@ The starting point is Zyphra's `zonos3-server` on stock ggml-cuda: **26×** real
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=4" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=4" />
-    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Target: GPU idle." src="assets/step-0-light.svg?v=4" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=5" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=5" />
+    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%." src="assets/step-0-light.svg?v=5" width="100%" />
   </picture>
 </p>
 
@@ -64,6 +64,14 @@ Fixed batches stall on books because short dialogue finishes long before dense p
 Because every passage shares one narrator voice, the voice prompt's [KV cache](https://huggingface.co/docs/transformers/kv_cache) is computed once on the GPU and reused by every slot, which cuts prefill by **3.1×**. Each slot's KV cache is sized to the longest passage it can hold (`slot_cap = 1,536` rows vs. `sglang-omni`'s `8,192`), so 256 slots peak at **4.5 GB** of VRAM with `keep2` and **6.5 GB** with `full`; `sglang-omni` uses **20.0 GB** at 64 requests on the same 24 GB L4.
 
 With 128 continuously batched slots in a dedicated batch binary (`zonos3-batch`), the GPU time per second of audio falls from 39 to **5.79 ms** and the book synthesizes at **173×** real time, within reach of `sglang-omni`'s 235×.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-plain-dark.svg?v=1" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-plain-light.svg?v=1" />
+    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%." src="assets/step-1-plain-light.svg?v=1" width="100%" />
+  </picture>
+</p>
 
 ## 3. The decode loop on the GPU
 
