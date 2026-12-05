@@ -43,9 +43,9 @@ The starting point is Zyphra's `zonos3-server` on stock ggml-cuda: **26×** real
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=2" />
-    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Bottleneck: Backbone." src="assets/step-0-light.svg?v=2" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-0-dark.svg?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-0-light.svg?v=3" />
+    <img alt="Baseline, Zyphra zonos3-server: 39 ms of L4 GPU time per second of audio, 25.9x real time. Backbone 48%, Vocoder 10%, Host-GPU copies 1%, GPU idle 41%. Target: Backbone." src="assets/step-0-light.svg?v=3" width="100%" />
   </picture>
 </p>
 
@@ -71,9 +71,9 @@ After batching, half of the GPU's time goes to round trips through the host:
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=3" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=3" />
-    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%. Down from 39 ms. Bottleneck: Host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=3" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-1-dark.svg?v=4" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-1-light.svg?v=4" />
+    <img alt="With continuous batching: 5.79 ms of L4 GPU time per second of audio, 173x real time. Backbone 27%, Vocoder 22%, Host-GPU copies 32%, GPU idle 18%. Down from 39 ms. Target: Host-GPU copies and GPU idle." src="assets/step-1-light.svg?v=4" width="100%" />
   </picture>
 </p>
 
@@ -99,9 +99,9 @@ The vocoder used to run in the gaps while the backbone waited on the host. With 
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/step-2-dark.svg?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/step-2-light.svg?v=2" />
-    <img alt="After the decode loop moved to the GPU: 3.84 ms of L4 GPU time per second of audio, 261x real time, down from 5.79 ms. Backbone 43%, vocoder 57%. Bottleneck: vocoder." src="assets/step-2-light.svg?v=2" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/step-2-dark.svg?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/step-2-light.svg?v=3" />
+    <img alt="With the decode loop on the GPU: 3.84 ms of L4 GPU time per second of audio, 261x real time. Backbone 43%, Vocoder 57%, Host-GPU copies 0.1%, GPU idle 0.2%. Down from 5.79 ms. Target: Vocoder." src="assets/step-2-light.svg?v=3" width="100%" />
   </picture>
 </p>
 
