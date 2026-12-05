@@ -187,19 +187,3 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
 https://github.com/user-attachments/assets/a9814dab-cdd2-4031-bfd2-f1fa3c78db7f
 
 https://github.com/user-attachments/assets/ae047d1e-77d6-4c1c-abfa-a8a4b70a79f0
-
-## Tried and dropped
-
-<details>
-<summary>Every change above was kept only if it made a whole-book run faster in a same-container A/B with unchanged quality. These were measured and dropped.</summary>
-
-- **LM head + top-k in one GEMM epilogue.** After the fused sampler, sampling is 1.4% of GPU time and its logit read is the only part an epilogue could remove: ≤0.8% at best, not worth a custom GEMM.
-- **More backbone fusions** (RoPE + KV-cache write, the MoE router, the GDN gate, a head-dim-32 FlashAttention kernel): each under 1% of the decode step.
-- **Fused MoE up + gate + SwiGLU kernel:** built and tested, 361.6× vs. 361.9× without it on the whole book.
-- **More slots:** 384 slots ran at 365.8× and 512 at 364.1× (vs. 361.9× at 256; run-to-run noise is about ±1%), for 0.8 and 1.6 GB more VRAM.
-- **CUDA stream priorities** (backbone stream high, vocoder streams low): 353.0×, 2.5% slower.
-- **Quantized backbones** (4-bit PTQ, Q8_0): about 4% faster at most, and quality can only get worse. Both tiers stay F16.
-- **cuFFT for the iSTFT:** no faster than the F16 DFT matmul (within 2%), and a 100+ MB library less in the image.
-- **More vocoder streams or 128-frame vocoder chunks:** both starve or slow the backbone.
-
-</details>
