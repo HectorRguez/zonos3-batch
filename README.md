@@ -23,7 +23,7 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 - [3. The decode loop on the GPU](#3-the-decode-loop-on-the-gpu)
 - [4. The vocoder on the GPU](#4-the-vocoder-on-the-gpu)
 - [5. Summary](#5-summary)
-- [Quickstart](#quickstart) · [Samples](#samples) · [Tried and dropped](#tried-and-dropped)
+- [Quickstart](#quickstart) · [Samples](#samples)
 
 ## 1. Architecture
 
