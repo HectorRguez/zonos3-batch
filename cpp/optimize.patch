@@ -1,27 +1,26 @@
 diff --git a/servers/ggml/CMakeLists.txt b/servers/ggml/CMakeLists.txt
-index 7810a1f..f8069fa 100644
+index 7810a1f..e8cbaef 100644
 --- a/servers/ggml/CMakeLists.txt
 +++ b/servers/ggml/CMakeLists.txt
-@@ -39,11 +39,18 @@ endif()
+@@ -39,11 +39,17 @@ endif()
  # submodule. They are (re)applied idempotently at configure time: the reverse
  # --check skips an already-patched tree, so re-running cmake is a no-op. If a
  # future submodule bump makes a patch no longer apply, configure fails loudly.
 +option(ZONOS3_BATCH_ONLY "Build only lean zonos3-batch and zonos3-prepack targets for offline audiobook synthesis" OFF)
-+option(ZONOS3_STRICT_CUDA_MATH "Apply cuda-accurate-math.patch (disables -use_fast_math)" OFF)
 +
  find_package(Git REQUIRED)
  file(GLOB GGML_PATCHES ${CMAKE_CURRENT_SOURCE_DIR}/patches/*.patch)
  list(SORT GGML_PATCHES)
  foreach(_patch ${GGML_PATCHES})
      get_filename_component(_name ${_patch} NAME)
-+    if (_name STREQUAL "cuda-accurate-math.patch" AND NOT ZONOS3_STRICT_CUDA_MATH)
++    if (_name STREQUAL "cuda-accurate-math.patch")
 +        message(STATUS "Skipping ggml patch for CUDA fast math: ${_name}")
 +        continue()
 +    endif()
      execute_process(
          COMMAND ${GIT_EXECUTABLE} -C ${CMAKE_CURRENT_SOURCE_DIR}/ggml apply --reverse --check ${_patch}
          RESULT_VARIABLE _applied OUTPUT_QUIET ERROR_QUIET)
-@@ -93,6 +100,71 @@ endfunction()
+@@ -93,6 +99,71 @@ endfunction()
  add_library(zonos3-text STATIC src/zonos3-text.cpp)
  target_include_directories(zonos3-text PUBLIC src)
  
@@ -94,10 +93,10 @@ index 7810a1f..f8069fa 100644
  add_library(zonos3 STATIC
      src/zonos3.cpp src/zonos3-graph.cpp src/zonos3-sampler.cpp
 diff --git a/servers/ggml/patches/README.md b/servers/ggml/patches/README.md
-index f63913e..08b2224 100644
+index f63913e..a6bb12c 100644
 --- a/servers/ggml/patches/README.md
 +++ b/servers/ggml/patches/README.md
-@@ -51,6 +51,16 @@ and the zonos3 CUDA captures before relying on them.
+@@ -51,6 +51,15 @@ and the zonos3 CUDA captures before relying on them.
    lane/reduction ordering and direct division for plain F32 softmax;
    scaled/masked/sink paths keep their separate implementations. Unchanged apart
    from offsets.
@@ -109,12 +108,11 @@ index f63913e..08b2224 100644
 +  depthwise conv+bias+LN→F16, MOSS QKV split+RoPE+KV scatter, scaled residual
 +  add+LN→F16, standalone LN→F16, pw1 bias+GELU, pw2 bias+residual add, iSTFT
 +  polar→RI F16) plus fast vectorized F16 GELU_ERF and `patch_up(2)` single-node
-+  paths. Disabled in `ZONOS3_STRICT_F32=1` and gated behind
-+  `GGML_CUDA_DISABLE_FUSION`.
++  paths. Gated behind `GGML_CUDA_DISABLE_FUSION`.
  - `metal-conv1d-implicit.patch` — new op `GGML_OP_CONV_1D_IMPLICIT`
    (`ggml_conv_1d_implicit(ctx, w, x, K, stride, dilation, pad_left)`, BF16 `w`
    `[K*IC, OC]`, F32 `x` `[IC, T]`), with a CPU reference (`ops.cpp`), a Metal
-@@ -93,6 +103,35 @@ and the zonos3 CUDA captures before relying on them.
+@@ -93,6 +102,35 @@ and the zonos3 CUDA captures before relying on them.
    byte-identical to the 0.15.1 build. `test-backend-ops -o ROPE,ROPE_BACK -b MTL0`
    passes (470/404).
  
@@ -2764,7 +2762,7 @@ index 0000000..a8172b1
 +// buffer owned by h, valid until the next zgh_begin), or -1 on a CUDA error.
 +int64_t zgh_finish(zac_gpu_head * h, const float ** out);
 diff --git a/servers/ggml/src/zac.cpp b/servers/ggml/src/zac.cpp
-index aa7d29a..e11c358 100644
+index aa7d29a..cf65d21 100644
 --- a/servers/ggml/src/zac.cpp
 +++ b/servers/ggml/src/zac.cpp
 @@ -2,6 +2,10 @@
@@ -2778,18 +2776,10 @@ index aa7d29a..e11c358 100644
  #include "zac.h"
  #include "zac-encoder.h"
  #include "zonos3-text.h"
-@@ -45,15 +49,32 @@ ggml_tensor * zac_model::get(const std::string & n) const {
+@@ -45,15 +49,16 @@ ggml_tensor * zac_model::get(const std::string & n) const {
      return it->second;
  }
  
-+static bool zac_strict_f32() {
-+    static const bool strict = [] {
-+        const char * v = getenv("ZONOS3_STRICT_F32");
-+        return v && v[0] == '1';
-+    }();
-+    return strict;
-+}
-+
 +static bool is_cuda_backend(const zac_model & m) {
 +    if (!m.backend) return false;
 +    ggml_backend_dev_t dev = ggml_backend_get_device(m.backend);
@@ -2802,20 +2792,15 @@ index aa7d29a..e11c358 100644
  static bool zac_init_backend(zac_model & m, ggml_backend_dev_t dev) {
 -    // F16 weight storage does not authorize narrowing F32 decoder activations.
 -    // Match the codec's full-precision accumulation before CUDA creates handles.
-+    // Only disable TF32 when strict bit-exact reference parity is explicitly requested.
-+    if (zac_strict_f32()) {
- #ifdef _WIN32
+-#ifdef _WIN32
 -    _putenv_s("NVIDIA_TF32_OVERRIDE", "0");
-+        _putenv_s("NVIDIA_TF32_OVERRIDE", "0");
- #else
+-#else
 -    setenv("NVIDIA_TF32_OVERRIDE", "0", 1);
-+        setenv("NVIDIA_TF32_OVERRIDE", "0", 1);
- #endif
-+    }
+-#endif
      m.backend = ggml_backend_dev_init(dev, nullptr);
      if (!m.backend) return false;
      m.buft = ggml_backend_dev_buffer_type(dev);
-@@ -224,7 +245,7 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
+@@ -224,7 +229,7 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
                  MAT,
                  HOST };
      const ggml_type wtype = m.is_gpu ? GGML_TYPE_F16 : GGML_TYPE_F32;
@@ -2824,15 +2809,15 @@ index aa7d29a..e11c358 100644
      struct Load {
          ggml_tensor *src, *dst;
          Kind kind;
-@@ -259,6 +280,18 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
+@@ -259,6 +264,18 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
          ggml_set_name(d, name.c_str());
          loads.push_back({t, d, kind});
      }
 +    m.use_gpu_istft = m.is_gpu && m.n_fft[0] > 0 && m.n_fft[1] > 0 &&
 +                      (m.n_fft[0] % 2 == 0) && (m.n_fft[1] % 2 == 0);
-+    // CUDA non-strict uses an unscaled F16 basis [n, n] (DC/Nyquist imag dropped so K = n is 32-aligned
-+    // for Tensor Cores; window/n is applied during OLA). Strict F32 and non-CUDA GPUs keep F32 [n+2, n].
-+    const bool f16_idft = m.use_gpu_istft && is_cuda_backend(m) && !zac_strict_f32();
++    // CUDA uses an unscaled F16 basis [n, n] (DC/Nyquist imag dropped so K = n is 32-aligned
++    // for Tensor Cores; window/n is applied during OLA). Non-CUDA GPUs keep F32 [n+2, n].
++    const bool f16_idft = m.use_gpu_istft && is_cuda_backend(m);
 +    if (m.use_gpu_istft) {
 +        for (int i = 0; i < 2; ++i) {
 +            m.idft_w[i] = ggml_new_tensor_2d(ctx_w, f16_idft ? GGML_TYPE_F16 : GGML_TYPE_F32,
@@ -2843,7 +2828,7 @@ index aa7d29a..e11c358 100644
      m.ctx_w = ctx_w;
      m.buf_w = ggml_backend_alloc_ctx_tensors(ctx_w, m.backend);
      FILE * f = fopen(path, "rb");
-@@ -336,8 +369,65 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
+@@ -336,8 +353,65 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
          zac_free(m);
          return false;
      }
@@ -2910,7 +2895,7 @@ index aa7d29a..e11c358 100644
      int n_moss = 0;
      for (const auto & s : m.stages) n_moss += s.n_layer;
      { // Probe flash attention at the real MOSS shapes (head_dim 64, F16 cache, F16 mask).
-@@ -358,6 +448,10 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
+@@ -358,6 +432,10 @@ bool zac_load(zac_model & m, const char * path, bool use_gpu) {
  }
  
  void zac_free(zac_model & m) {
@@ -2921,7 +2906,7 @@ index aa7d29a..e11c358 100644
      m.graphs.clear();
      ggml_gallocr_free(m.galloc);
      if (m.sched) ggml_backend_sched_free(m.sched);
-@@ -374,6 +468,8 @@ void zac_free(zac_model & m) {
+@@ -374,6 +452,8 @@ void zac_free(zac_model & m) {
      m.ctx_w = nullptr;
      m.backend = nullptr;
      m.t.clear();
@@ -2930,7 +2915,7 @@ index aa7d29a..e11c358 100644
      m.owns_weights = true;
  }
  
-@@ -384,6 +480,7 @@ bool zac_clone(zac_model & dst, const zac_model & src) {
+@@ -384,6 +464,7 @@ bool zac_clone(zac_model & dst, const zac_model & src) {
      dst.sched = nullptr;
      dst.galloc = nullptr;
      dst.graphs.clear(); // a clone has its own backend: never share graphs
@@ -2938,7 +2923,7 @@ index aa7d29a..e11c358 100644
      dst.owns_weights = false;
      if (zac_init_backend(dst, ggml_backend_get_device(src.backend))) return true;
      zac_free(dst);
-@@ -411,7 +508,25 @@ struct render_ctx {
+@@ -411,7 +492,25 @@ struct render_ctx {
      int layer = 0;                 // next MOSS layer index into st->kc/vc
      bool encoder = false;          // independent lane, no streaming history
      bool input_bf16 = false;
@@ -2964,7 +2949,7 @@ index aa7d29a..e11c358 100644
  } // namespace
  
  // Prepend the R input columns carried over from the previous render and export the last R
-@@ -424,8 +539,11 @@ static ggml_tensor * with_history(render_ctx & rc, ggml_tensor * x, int R) {
+@@ -424,8 +523,11 @@ static ggml_tensor * with_history(render_ctx & rc, ggml_tensor * x, int R) {
      ggml_tensor * hist = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, C, R);
      ggml_set_input(hist);
      ggml_tensor * xf = ggml_concat(ctx, hist, x, 1);
@@ -2978,7 +2963,7 @@ index aa7d29a..e11c358 100644
      ggml_set_output(out);
      rc.hist_in.push_back(hist);
      rc.hist_out.push_back(out);
-@@ -703,8 +821,20 @@ static ggml_tensor * layer_norm(ggml_context * ctx, ggml_tensor * x, ggml_tensor
+@@ -703,8 +805,20 @@ static ggml_tensor * layer_norm(ggml_context * ctx, ggml_tensor * x, ggml_tensor
      return ggml_add(ctx, ggml_mul(ctx, ggml_norm(ctx, x, eps), w), b);
  }
  
@@ -2999,7 +2984,7 @@ index aa7d29a..e11c358 100644
  static ggml_tensor * convnext_block(render_ctx & rc, ggml_tensor * x, const std::string & p) {
      ggml_context * ctx = rc.ctx;
      const zac_model & m = rc.m;
-@@ -714,16 +844,24 @@ static ggml_tensor * convnext_block(render_ctx & rc, ggml_tensor * x, const std:
+@@ -714,16 +828,24 @@ static ggml_tensor * convnext_block(render_ctx & rc, ggml_tensor * x, const std:
      ggml_tensor * xf = with_history(rc, rc.encoder ? encoder_round(rc, x) : x, K - 1);
      // h[:, t] = sum_k x[:, t+k-(K-1)] * w[:, k].
      ggml_tensor * h = nullptr;
@@ -3031,7 +3016,7 @@ index aa7d29a..e11c358 100644
      ggml_tensor * y = ggml_add(ctx, x, h);
      return rc.input_bf16 ? encoder_round(rc, y) : y;
  }
-@@ -751,27 +889,34 @@ static ggml_tensor * moss_layer(render_ctx & rc, ggml_tensor * x, const std::str
+@@ -751,27 +873,34 @@ static ggml_tensor * moss_layer(render_ctx & rc, ggml_tensor * x, const std::str
      ggml_tensor * kc = rc.st ? rc.st->kc[rc.layer] : nullptr;
      ggml_tensor * vc = rc.st ? rc.st->vc[rc.layer] : nullptr;
      ++rc.layer;
@@ -3078,7 +3063,7 @@ index aa7d29a..e11c358 100644
      ggml_tensor * o;
      if (rc.encoder) {
          // The frozen reference uses 512-query blocks and only the intersecting left window.
-@@ -803,11 +948,12 @@ static ggml_tensor * moss_layer(render_ctx & rc, ggml_tensor * x, const std::str
+@@ -803,11 +932,12 @@ static ggml_tensor * moss_layer(render_ctx & rc, ggml_tensor * x, const std::str
      }
      o = encoder_round(rc, o);
      if (rc.encoder && p == "stage.0.l0") ggml_set_name(o, "stage.0.l0.sdpa");
@@ -3095,7 +3080,7 @@ index aa7d29a..e11c358 100644
      return ggml_add(ctx, x, ggml_mul(ctx, h, m.get(p + ".ffn_scale")));
  }
  
-@@ -850,17 +996,18 @@ ggml_tensor * moss(ggml_context * ctx, ggml_cgraph * graph, const zac_model & m,
+@@ -850,17 +980,18 @@ ggml_tensor * moss(ggml_context * ctx, ggml_cgraph * graph, const zac_model & m,
  }
  } // namespace zac_encoder_detail
  
@@ -3121,7 +3106,7 @@ index aa7d29a..e11c358 100644
  }
  
  zac_stream::~zac_stream() {
-@@ -994,10 +1141,16 @@ static void ola_finalize(const zac_model & m, zac_stream & st, int i, int64_t pf
+@@ -994,10 +1125,16 @@ static void ola_finalize(const zac_model & m, zac_stream & st, int i, int64_t pf
      const int64_t pad = m.n_fft[i] / 2;
      const int64_t n = pf - st.ola_base[i];
      if (n <= 0) return;
@@ -3142,7 +3127,7 @@ index aa7d29a..e11c358 100644
      }
      st.ola[i].erase(st.ola[i].begin(), st.ola[i].begin() + n);
      st.env[i].erase(st.env[i].begin(), st.env[i].begin() + n);
-@@ -1057,6 +1210,51 @@ static void head_push(const zac_model & m, zac_stream & st, const float * y0, co
+@@ -1057,6 +1194,51 @@ static void head_push(const zac_model & m, zac_stream & st, const float * y0, co
      mix_emit(m, st, out);
  }
  
@@ -3194,15 +3179,15 @@ index aa7d29a..e11c358 100644
  // End of stream: every sample m < L = head_frames*hop is final (the envelope only covers existing
  // frames, like torch); the mixer's right zero padding is h zeros after the last branch sample.
  static void head_flush(const zac_model & m, zac_stream & st, std::vector<float> & out) {
-@@ -1117,6 +1315,7 @@ static std::shared_ptr<zac_model::zac_graph> build_decode_graph(const zac_model
+@@ -1117,6 +1299,7 @@ static std::shared_ptr<zac_model::zac_graph> build_decode_graph(const zac_model
      ggml_cgraph * graph = g->graph;
      g->kv_id = st.kv_id;
      render_ctx rc{ctx, m, n_valid, 1, {}, {}, {}, graph, &st, 0};
-+    rc.f16_act = is_cuda_backend(m) && !zac_strict_f32() && m.get("stage.0.in.weight")->type == GGML_TYPE_F16;
++    rc.f16_act = is_cuda_backend(m) && m.get("stage.0.in.weight")->type == GGML_TYPE_F16;
  
      g->ids.resize(ncb);
      g->keep.assign(ncb, nullptr);
-@@ -1160,19 +1359,42 @@ static std::shared_ptr<zac_model::zac_graph> build_decode_graph(const zac_model
+@@ -1160,20 +1343,36 @@ static std::shared_ptr<zac_model::zac_graph> build_decode_graph(const zac_model
          if (hp.patch > 1) x = patch_up(rc, x, hp.patch);
      }
      for (int b = 0; b < m.head_depth; ++b) x = convnext_block(rc, x, "head." + std::to_string(b));
@@ -3243,16 +3228,11 @@ index aa7d29a..e11c358 100644
 -    for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
 -        auto * node = ggml_graph_node(graph, i);
 -        if (node->op == GGML_OP_MUL_MAT) ggml_prec_set_acc(node, GGML_PREC_F32);
-+    // Only force GGML_PREC_F32 (disabling FP16 Tensor Cores) when strict parity is requested.
-+    if (zac_strict_f32()) {
-+        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
-+            auto * node = ggml_graph_node(graph, i);
-+            if (node->op == GGML_OP_MUL_MAT) ggml_prec_set_acc(node, GGML_PREC_F32);
-+        }
-     }
+-    }
      g->hist_in = std::move(rc.hist_in);
      g->hist_out = std::move(rc.hist_out);
-@@ -1213,8 +1435,11 @@ static bool alloc_stream_hist(const zac_model & m, zac_stream & st, const zac_mo
+     g->conv_params = std::move(rc.conv_params); // deque move keeps the element addresses the custom ops hold
+@@ -1213,8 +1412,11 @@ static bool alloc_stream_hist(const zac_model & m, zac_stream & st, const zac_mo
  // history in `st`, and append the internal-rate samples that are final so far to `internal`.
  // A residual cell whose row is >= H or whose code is negative is missing (zac_stream_decode).
  static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * codes, int H,
@@ -3265,7 +3245,7 @@ index aa7d29a..e11c358 100644
      // miss[c * n_valid + i]: residual codebook c of frame f0 + i is missing. A chunk without missing cells runs the
      // plain graph; one with them multiplies each affected codebook's rows by a 0/1 keep mask (1 is exact) and adds a
      // per-frame bias (res.bias itself for complete frames, minus the missing codebooks' res.{c-1}.bias otherwise).
-@@ -1241,15 +1466,15 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
+@@ -1241,15 +1443,15 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
      if (!partial) cb_missing.clear();
      std::shared_ptr<zac_model::zac_graph> g;
      if (m.is_gpu && !partial) {
@@ -3284,7 +3264,7 @@ index aa7d29a..e11c358 100644
          if (!g) return false;
      }
      if (m.is_gpu) {
-@@ -1314,11 +1539,17 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
+@@ -1314,11 +1516,17 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
          // future positions that causality hides and the next chunk rewrites before use.
          std::vector<ggml_fp16_t> & mask = g->mask_host;
          mask.resize((size_t) cap * si.T);
@@ -3306,7 +3286,7 @@ index aa7d29a..e11c358 100644
              }
          }
          ggml_backend_tensor_set(si.mask, mask.data(), 0, mask.size() * sizeof(ggml_fp16_t));
-@@ -1345,13 +1576,17 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
+@@ -1345,13 +1553,17 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
          return false;
      }
      const int64_t n_cols = (int64_t) n_valid * (m.internal_hop / m.head_hop); // head frames in this chunk
@@ -3326,7 +3306,7 @@ index aa7d29a..e11c358 100644
      } else {
          st.conv.resize(g->hist_out.size());
          for (size_t i = 0; i < g->hist_out.size(); ++i) {
-@@ -1360,7 +1595,11 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
+@@ -1360,7 +1572,11 @@ static bool decode_chunk(const zac_model & m, zac_stream & st, const int32_t * c
          }
      }
      g.reset(); // CPU: frees the per-call graph before the host iSTFT
@@ -3339,7 +3319,7 @@ index aa7d29a..e11c358 100644
      return true;
  }
  
-@@ -1382,10 +1621,12 @@ static void resample(const zac_model & m, zac_stream & st, bool flush, std::vect
+@@ -1382,10 +1598,12 @@ static void resample(const zac_model & m, zac_stream & st, bool flush, std::vect
  #if ZAC_CPU_GEMM
          cblas_sgemv(CblasRowMajor, CblasNoTrans, N, KL, 1.0f, m.rs_kernel.data(), KL, xw.data(), 1, 0.0f, y.data(), 1);
  #else
@@ -3353,7 +3333,7 @@ index aa7d29a..e11c358 100644
              y[i] = acc;
          }
  #endif
-@@ -1400,8 +1641,30 @@ static void resample(const zac_model & m, zac_stream & st, bool flush, std::vect
+@@ -1400,8 +1618,30 @@ static void resample(const zac_model & m, zac_stream & st, bool flush, std::vect
      }
  }
  
@@ -3386,7 +3366,7 @@ index aa7d29a..e11c358 100644
      if (f_hi < 0 || H < 0 || (f_hi > st.n_done && (!codes || f_hi > H))) return false;
      if (st.kc.empty() && !zac_stream_alloc(m, st)) return false;
      if (st.owner != &m) {
-@@ -1412,8 +1675,9 @@ bool zac_stream_decode(const zac_model & m, zac_stream & st, const int32_t * cod
+@@ -1412,8 +1652,9 @@ bool zac_stream_decode(const zac_model & m, zac_stream & st, const int32_t * cod
      std::vector<float> internal;
      while (st.n_done < f_hi) {
          const int n = std::min(chunk, f_hi - st.n_done);
@@ -3397,7 +3377,7 @@ index aa7d29a..e11c358 100644
          st.n_done += n;
          st.rs_buf.insert(st.rs_buf.end(), internal.begin(), internal.end());
          st.rs_in += (int64_t) internal.size();
-@@ -1422,6 +1686,121 @@ bool zac_stream_decode(const zac_model & m, zac_stream & st, const int32_t * cod
+@@ -1422,6 +1663,121 @@ bool zac_stream_decode(const zac_model & m, zac_stream & st, const int32_t * cod
      return true;
  }
  
@@ -4317,7 +4297,7 @@ index 0000000..4722419
 +void zgs_flush_slots(zonos3_gpu_sampler * s);
 +void zgs_synchronize(zonos3_gpu_sampler * s);
 diff --git a/servers/ggml/src/zonos3-graph.cpp b/servers/ggml/src/zonos3-graph.cpp
-index dd77553..934de2e 100644
+index dd77553..f734a09 100644
 --- a/servers/ggml/src/zonos3-graph.cpp
 +++ b/servers/ggml/src/zonos3-graph.cpp
 @@ -63,7 +63,7 @@ struct gctx {
@@ -4340,52 +4320,66 @@ index dd77553..934de2e 100644
  
      ggml_tensor * out_named(const std::string & name, ggml_tensor * t) {
          // A view marked output does not pin its allocator-owned base. Capture an
-@@ -125,16 +129,23 @@ static void set_causal_mask(ggml_tensor * t, int queries, int position = 0) {
+@@ -125,17 +129,12 @@ static void set_causal_mask(ggml_tensor * t, int queries, int position = 0) {
  // KV-cache row width: head_dim zero-padded to the smallest flash-attention kernel width (64).
  static int zonos3_kv_head_dim(const zonos3_hparams & hp) { return std::max((int) hp.head_dim, 64); }
  
 -// The trained reference disables TF32; stored F16 weights do not authorize
 -// rounding F32 activations or accumulation in the backbone.
-+static bool zonos3_strict_f32() {
-+    static const bool strict = [] {
-+        const char * v = getenv("ZONOS3_STRICT_F32");
-+        return v && v[0] == '1';
-+    }();
-+    return strict;
-+}
-+
-+// Allow Ada Tensor Core MMF/FP16/TF32 by default; set ZONOS3_STRICT_F32=1 for bit-exact reference parity.
++// Allow Ada Tensor Core MMF/FP16/TF32.
  static ggml_tensor * matmul(ggml_context * ctx, ggml_tensor * a, ggml_tensor * b) {
-     ggml_tensor * out = ggml_mul_mat(ctx, a, b);
+-    ggml_tensor * out = ggml_mul_mat(ctx, a, b);
 -    ggml_prec_set_acc(out, GGML_PREC_F32);
-+    if (zonos3_strict_f32()) ggml_prec_set_acc(out, GGML_PREC_F32);
-     return out;
+-    return out;
++    return ggml_mul_mat(ctx, a, b);
  }
  static ggml_tensor * matmul_id(ggml_context * ctx, ggml_tensor * a, ggml_tensor * b, ggml_tensor * ids) {
-     ggml_tensor * out = ggml_mul_mat_id(ctx, a, b, ids);
+-    ggml_tensor * out = ggml_mul_mat_id(ctx, a, b, ids);
 -    ggml_prec_set_acc(out, GGML_PREC_F32);
-+    if (zonos3_strict_f32()) ggml_prec_set_acc(out, GGML_PREC_F32);
-     return out;
+-    return out;
++    return ggml_mul_mat_id(ctx, a, b, ids);
  }
  
-@@ -264,11 +275,12 @@ static ggml_tensor * build_attention(gctx & g, ggml_tensor * cur, const zonos3_l
-                 scores = ggml_soft_max_ext(ctx, scores, g.mask, 1.0f / sqrtf((float) hd), 0);
+ // RMSNorm with learnable weight (w may be null for the weightless emb_norm).
+@@ -265,34 +264,9 @@ static ggml_tensor * build_attention(gctx & g, ggml_tensor * cur, const zonos3_l
                  ggml_tensor * vp = ggml_cont(ctx, ggml_permute(ctx, v4, 1, 0, 2, 3));
                  out = ggml_cont(ctx, ggml_permute(ctx, matmul(ctx, vp, scores), 0, 2, 1, 3));
-+            } else if (!zonos3_strict_f32()) {
-+                // Single batched FlashAttention kernel over all g.n_slots (uses Ada MMA Tensor Cores,
-+                // eliminating N serial kernel launches + N-1 concat kernels per global attention layer).
-+                out = ggml_flash_attn_ext(ctx, q4, k4, v4, g.mask, 1.0f / sqrtf((float) hd), 0, 0);
              } else {
 -                // CUDA dispatches isolated queries to VEC but multi-sequence
 -                // queries to MMA, which rounds Q and softmax weights to F16.
 -                // Keep each request's attention arithmetic independent of the
 -                // active batch width, retaining batched projections/GDN/MoE.
-+                // Strict bit-exactness mode: isolated per-slot FlashAttention calls.
-                 std::vector<ggml_tensor *> attended_slots;
-                 attended_slots.reserve(g.n_slots);
-                 for (int slot = 0; slot < g.n_slots; ++slot) {
-@@ -361,10 +373,24 @@ static ggml_tensor * build_gdn(gctx & g, ggml_tensor * cur, const zonos3_layer &
+-                std::vector<ggml_tensor *> attended_slots;
+-                attended_slots.reserve(g.n_slots);
+-                for (int slot = 0; slot < g.n_slots; ++slot) {
+-                    ggml_tensor * qs = ggml_view_4d(ctx, q4, hd_kv, 1, nh, 1,
+-                                                   q4->nb[1], q4->nb[2], q4->nb[3], (size_t) slot * q4->nb[3]);
+-                    ggml_tensor * ks = ggml_view_4d(ctx, k4, hd_kv, g.slot_cap, nkv, 1,
+-                                                   k4->nb[1], k4->nb[2], k4->nb[3], (size_t) slot * k4->nb[3]);
+-                    ggml_tensor * vs = ggml_view_4d(ctx, v4, hd_kv, g.slot_cap, nkv, 1,
+-                                                   v4->nb[1], v4->nb[2], v4->nb[3], (size_t) slot * v4->nb[3]);
+-                    ggml_tensor * mask = ggml_view_4d(ctx, g.mask, g.slot_cap, 1, 1, 1,
+-                                                     g.mask->nb[1], g.mask->nb[2], g.mask->nb[3],
+-                                                     (size_t) slot * g.mask->nb[3]);
+-                    attended_slots.push_back(ggml_flash_attn_ext(ctx, qs, ks, vs, mask,
+-                                                                 1.0f / sqrtf((float) hd), 0, 0));
+-                }
+-                // Balanced concatenation avoids quadratic copying at large widths.
+-                for (size_t count = attended_slots.size(); count > 1;) {
+-                    size_t next = 0;
+-                    for (size_t i = 0; i < count; i += 2)
+-                        attended_slots[next++] = i + 1 < count
+-                            ? ggml_concat(ctx, attended_slots[i], attended_slots[i + 1], 3) : attended_slots[i];
+-                    count = next;
+-                }
+-                out = attended_slots.front();
++                // Single batched FlashAttention kernel over all g.n_slots (uses Ada MMA Tensor Cores,
++                // eliminating N serial kernel launches + N-1 concat kernels per global attention layer).
++                out = ggml_flash_attn_ext(ctx, q4, k4, v4, g.mask, 1.0f / sqrtf((float) hd), 0, 0);
+             }
+             out = ggml_reshape_3d(ctx, out, hd_kv, nh, g.n_slots);
+             if (hd_kv > hd) out = ggml_cont(ctx, ggml_view_3d(ctx, out, hd, nh, g.n_slots, out->nb[1], out->nb[2], 0));
+@@ -361,10 +335,24 @@ static ggml_tensor * build_gdn(gctx & g, ggml_tensor * cur, const zonos3_layer &
              ggml_set_input(history); ggml_set_input(state);
              g.zero_inputs.push_back(history); g.zero_inputs.push_back(state);
          }
@@ -4412,7 +4406,7 @@ index dd77553..934de2e 100644
          conv = ggml_reshape_2d(ctx, conv, 3 * I, nr);
          g.cap("gdn_conv" + suffix, conv);
          // GATED_DELTA_NET reads q/k/v through their strides (CPU needs only contiguous rows).
-@@ -400,18 +426,24 @@ static ggml_tensor * build_gdn(gctx & g, ggml_tensor * cur, const zonos3_layer &
+@@ -400,18 +388,24 @@ static ggml_tensor * build_gdn(gctx & g, ggml_tensor * cur, const zonos3_layer &
          ggml_tensor * next_state = ggml_view_4d(ctx, packed, S, S, H, B,
                                                 (size_t) S * sizeof(float), (size_t) S * S * sizeof(float),
                                                 (size_t) S * S * H * sizeof(float), state_offset);
@@ -4446,7 +4440,7 @@ index dd77553..934de2e 100644
          }
          return output;
      };
-@@ -502,7 +534,9 @@ static ggml_tensor * build_moe(gctx & g, ggml_tensor * cur, const zonos3_layer &
+@@ -502,7 +496,9 @@ static ggml_tensor * build_moe(gctx & g, ggml_tensor * cur, const zonos3_layer &
      for (int j = 1; j < k; ++j) {
          moe = ggml_add(ctx, moe, ggml_view_2d(ctx, exps, n_latent, n, exps->nb[2], (size_t) j * exps->nb[1]));
      }
@@ -4457,7 +4451,7 @@ index dd77553..934de2e 100644
  }
  
  // Which replaced rows of segment `s` fall inside its chunk [position, position+n)?
-@@ -593,6 +627,10 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
+@@ -593,6 +589,10 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
          g.mask = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, g.slot_cap, 1, 1, g.n_slots);
          g.active = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, g.n_slots);
          ggml_set_input(g.mask); ggml_set_input(g.active);
@@ -4468,7 +4462,7 @@ index dd77553..934de2e 100644
      }
      if (g.decode) {
          for (size_t j = 0; j < g.steer_sources.size(); ++j) {
-@@ -652,6 +690,15 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
+@@ -652,6 +652,15 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
      // sources are then summed in source order with plain adds, which keeps the reference
      // F32 rounding (a dot-product matmul over s would reorder it). Metal fuses the add chain.
      const int Q = (int) m.attnres_q->ne[1];
@@ -4477,14 +4471,14 @@ index dd77553..934de2e 100644
 +    // + input RMSNorm each run as one fused kernel (patches/cuda-z-lmglue-fusions.patch); unfused, the weighted sum
 +    // is a mul_mat whose second operand is strided, which only the small-K path (cuda-mul-mat-thin-k.patch, K <= 64)
 +    // accepts.
-+    const bool attnres_stack = m.is_gpu && !zonos3_strict_f32() && !g.capture && Q <= 64;
++    const bool attnres_stack = m.is_gpu && !g.capture && Q <= 64;
 +#else
 +    const bool attnres_stack = false;
 +#endif
      ggml_tensor * SC = nullptr, * SRC = nullptr;
      int n_src = 0;
      auto route = [&](ggml_tensor * source, int qi) {
-@@ -662,8 +709,28 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
+@@ -662,8 +671,28 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
          }
          ggml_tensor * sc = matmul(ctx, m.attnres_q, ggml_rms_norm(ctx, source, hp.rms_eps)); // [Q, n]
          sc = ggml_reshape_3d(ctx, sc, Q, 1, g.n);
@@ -4514,7 +4508,7 @@ index dd77553..934de2e 100644
          SRC = SRC ? ggml_concat(ctx, SRC, col, 1) : col;
          if (++n_src == 1) return source;
          ggml_tensor * row = ggml_view_3d(ctx, SC, 1, n_src, g.n, SC->nb[1], SC->nb[2], (size_t) qi * SC->nb[0]);
-@@ -688,12 +755,19 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
+@@ -688,12 +717,19 @@ ggml_tensor * build_graph(gctx & g, int n_layer_limit) {
          x = g.cap("ffn_out" + suffix, ly.is_moe ? build_moe(g, input, ly, L) : build_dense_ffn(g, input, ly, L));
          g.cap("layer_x" + suffix, x);
      }
@@ -4537,7 +4531,7 @@ index dd77553..934de2e 100644
              x = ggml_scale(ctx, ggml_tanh(ctx, ggml_scale(ctx, x, 1.0f / hp.logit_softcap)), hp.logit_softcap);
          g.cap("logits", x);
      }
-@@ -802,6 +876,9 @@ static void set_graph_inputs(gctx & g, const float * ids) {
+@@ -802,6 +838,9 @@ static void set_graph_inputs(gctx & g, const float * ids) {
          ggml_backend_tensor_set(g.ovr_keep, keep.data(), 0, keep.size() * sizeof(float));
          ggml_backend_tensor_set(g.ovr_sel, sel.data(), 0, sel.size() * sizeof(int32_t));
      }
@@ -4547,7 +4541,7 @@ index dd77553..934de2e 100644
      if (!g.decode && g.io && g.io->accent) {
          std::vector<std::pair<int, float>> accent(g.n, {-1, 0.0f});
          for (const auto & s : segs)
-@@ -991,14 +1068,18 @@ static bool build_decode_graph(zonos3_batch_ctx & bc, const zonos3_model & m, in
+@@ -991,14 +1030,18 @@ static bool build_decode_graph(zonos3_batch_ctx & bc, const zonos3_model & m, in
              g.io->attn_layers = attention_layers(m);
          }
      }
@@ -4568,7 +4562,7 @@ index dd77553..934de2e 100644
      dg.io = g.io;
      return true;
  }
-@@ -1044,6 +1125,7 @@ bool zonos3_batch_init(zonos3_batch_ctx & bc, const zonos3_model & m, int n_slot
+@@ -1044,6 +1087,7 @@ bool zonos3_batch_init(zonos3_batch_ctx & bc, const zonos3_model & m, int n_slot
      }
      bc.h_steer.assign(steer_sources.size() * (size_t) n_slots * hp.n_embd, 0.0f);
      bc.W = (int) hp.n_codebooks + 1; bc.ncb = (int) hp.n_codebooks; bc.av = (int) hp.audio_vocab;
@@ -4576,7 +4570,7 @@ index dd77553..934de2e 100644
      const int nl = (int) hp.n_layer, hd = zonos3_kv_head_dim(hp);
      const int H = (int) hp.gdn_heads, S = (int) hp.gdn_head_dim, I = H * S, R = (int) hp.gdn_conv_kernel - 1;
      bc.ctx_kv = ggml_init({ggml_tensor_overhead() * (size_t) (2 * nl + 8), nullptr, true});
-@@ -1076,7 +1158,9 @@ bool zonos3_batch_init(zonos3_batch_ctx & bc, const zonos3_model & m, int n_slot
+@@ -1076,7 +1120,9 @@ bool zonos3_batch_init(zonos3_batch_ctx & bc, const zonos3_model & m, int n_slot
      bc.h_ids.resize((size_t) bc.W * n_slots);
      bc.h_pos_rope.resize(n_slots); bc.h_pos_cache.resize(n_slots);
      bc.h_mask.resize((size_t) bc.slot_cap * n_slots);
@@ -4587,7 +4581,7 @@ index dd77553..934de2e 100644
      if (!bc.galloc_prefill) { zonos3_batch_free(bc); return false; }
      return true;
  }
-@@ -1112,13 +1196,15 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
+@@ -1112,13 +1158,15 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
                                float * out_logits) {
      if (!bc.model || slot < 0 || slot >= bc.n_slots || position < 0 || n <= 0 ||
          position > bc.slot_cap - n || position + n > (int) bc.model->hp.n_ctx_train ||
@@ -4605,7 +4599,7 @@ index dd77553..934de2e 100644
      g.gf = ggml_new_graph_custom(ctx, 32768, false);
      ggml_tensor * logits = build_graph(g, -1);
      g.finish(logits);
-@@ -1126,10 +1212,10 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
+@@ -1126,10 +1174,10 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
      if (ok) {
          set_graph_inputs(g, ids);
          ok = ggml_backend_graph_compute(m.backend, g.gf) == GGML_STATUS_SUCCESS;
@@ -4619,7 +4613,7 @@ index dd77553..934de2e 100644
          }
      }
      ggml_free(ctx);
-@@ -1146,7 +1232,190 @@ bool zonos3_batch_slot_prefill(zonos3_batch_ctx & bc, int slot, const float * id
+@@ -1146,7 +1194,190 @@ bool zonos3_batch_slot_prefill(zonos3_batch_ctx & bc, int slot, const float * id
      constexpr int chunk = 256;
      for (int position = 0; position < n; position += chunk) {
          const int count = std::min(chunk, n - position);
@@ -4811,7 +4805,7 @@ index dd77553..934de2e 100644
      }
      return true;
  }
-@@ -1204,7 +1473,7 @@ bool zonos3_batch_pair_prefill(zonos3_batch_ctx & bc, int slot_a, const float *
+@@ -1204,7 +1435,7 @@ bool zonos3_batch_pair_prefill(zonos3_batch_ctx & bc, int slot_a, const float *
              const seq & s = *owners[i];
              if (position + segs[i].n != s.n) continue;   // the prompt continues in the next chunk
              ggml_backend_tensor_get(logits, s.out, (size_t) (segs[i].row0 + segs[i].n - 1) * bytes, bytes);
@@ -4820,7 +4814,7 @@ index dd77553..934de2e 100644
          }
          ggml_free(ctx);
          if (!ok) {
-@@ -1327,6 +1596,10 @@ static void set_feature_inputs(const zonos3_batch_ctx & bc, const zonos3_feature
+@@ -1327,6 +1558,10 @@ static void set_feature_inputs(const zonos3_batch_ctx & bc, const zonos3_feature
  
  bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> & active) {
      const auto & m = *bc.model;
@@ -4831,7 +4825,7 @@ index dd77553..934de2e 100644
      int extent = 0;
      for (auto * slot : active) if (slot && slot->active && !slot->done) {
          if (slot->index < 0 || slot->index >= bc.n_slots || slot->n_past < 0 ||
-@@ -1343,11 +1616,13 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
+@@ -1343,11 +1578,13 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
          return false;
      }
      // Optional features: alignment probe (masked heads), accent adapters.
@@ -4848,7 +4842,7 @@ index dd77553..934de2e 100644
          if (slot->probe.enabled()) {
              if (!bc.features.probe_max_text) {
                  fprintf(stderr, "zonos3: alignment probe on a batch without probe support (zonos3_batch_features)\n");
-@@ -1434,16 +1709,53 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
+@@ -1434,16 +1671,53 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
              slot->readout = zonos3_probe_reduce(dist.data(), slot->probe.text_len);
          }
      }
@@ -4869,7 +4863,11 @@ index dd77553..934de2e 100644
 +        return nullptr;
 +    }
 +    int extent = 0;
-+    for (auto * slot : active) if (slot && slot->active && !slot->done) {
+     for (auto * slot : active) if (slot && slot->active && !slot->done) {
+-        const size_t bytes = (size_t) bc.av * bc.ncb * sizeof(float);
+-        const size_t offset = (size_t) slot->index * bytes;
+-        ggml_backend_tensor_get(dg->logits, bc.h_logits.data() + (size_t) slot->index * bc.av * bc.ncb,
+-                                offset, bytes);
 +        if (slot->index < 0 || slot->index >= bc.n_slots || slot->n_past < 0 ||
 +            slot->n_past >= bc.slot_cap || slot->n_past >= (int) m.hp.n_ctx_train) {
 +            fprintf(stderr, "zonos3: invalid active decode slot\n"); return nullptr;
@@ -4887,11 +4885,7 @@ index dd77553..934de2e 100644
 +        uint16_t * mask = bc.h_mask.data() + (size_t) c * S;
 +        std::fill(mask, mask + S, ninf); mask[0] = zero;
 +    }
-     for (auto * slot : active) if (slot && slot->active && !slot->done) {
--        const size_t bytes = (size_t) bc.av * bc.ncb * sizeof(float);
--        const size_t offset = (size_t) slot->index * bytes;
--        ggml_backend_tensor_get(dg->logits, bc.h_logits.data() + (size_t) slot->index * bc.av * bc.ncb,
--                                offset, bytes);
++    for (auto * slot : active) if (slot && slot->active && !slot->done) {
 +        const int c = slot->index;
 +        bc.h_active[c] = 1; bc.h_pos_rope[c] = slot->n_past;
 +        bc.h_pos_cache[c] = c * (S + 1) + slot->n_past;
@@ -4910,19 +4904,15 @@ index dd77553..934de2e 100644
  
  const float * zonos3_batch_slot_logits(const zonos3_batch_ctx & bc, int index) {
 diff --git a/servers/ggml/src/zonos3.cpp b/servers/ggml/src/zonos3.cpp
-index 21a6d77..0bc3fa1 100644
+index 21a6d77..1300856 100644
 --- a/servers/ggml/src/zonos3.cpp
 +++ b/servers/ggml/src/zonos3.cpp
-@@ -212,8 +212,10 @@ bool zonos3_model_load(zonos3_model & m, const char * path, bool use_gpu) {
+@@ -212,8 +212,6 @@ bool zonos3_model_load(zonos3_model & m, const char * path, bool use_gpu) {
      }
      ggml_backend_dev_t dev = zonos3_backend_device(use_gpu);
      if (!dev) { fprintf(stderr, "zonos3: no backend\n"); return fail(); }
 -    // Match distributed.matmul_allow_tf32=false before CUDA/cuBLAS is initialized.
 -    setenv("NVIDIA_TF32_OVERRIDE", "0", 0);
-+    // Only disable TF32 when strict bit-exact reference parity is explicitly requested.
-+    if (const char * strict = getenv("ZONOS3_STRICT_F32"); strict && strict[0] == '1') {
-+        setenv("NVIDIA_TF32_OVERRIDE", "0", 0);
-+    }
      // Metal: 4 extra command-buffer encoder threads (patches/metal-ncb-env.patch). Measured on
      // M3 with ggml v0.27 decode-bench: 1/2/4 -> 78/97/90 frames/s at 1 slot, 487/499/616 at 8.
      if (use_gpu) setenv("GGML_METAL_NCB", "4", 0);

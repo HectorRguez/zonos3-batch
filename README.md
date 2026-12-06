@@ -119,8 +119,6 @@ Until now the ZAC decoder ran as an F32 ggml graph per chunk of frames, copying 
 - **The waveform on the GPU:** the iSTFT is an F16 DFT matmul with F32 accumulation, followed by overlap-add, the window-envelope division, the band mixer and the resampler. Chunks of up to 64 frames are replayed as CUDA graphs, and the host waits once per passage (`zac-gpu-head.cu`).
 - **Two vocoder streams** share one read-only copy of the weights and decode finished passages alongside the next backbone step; more streams starve the backbone's prefill. With the vocoder off the host, the backbone keeps **256 slots** fed instead of 128.
 
-`ZONOS3_STRICT_F32=1` decodes in F32 with the unfused kernels, bit-identical to the reference path. The F16 vocoder's log-spectral distance to that reference is lower than the distance between two F32 decodes that only differ in chunk size (0.070 vs. 0.076 for `keep2`, 0.053 vs. 0.060 for `full`).
-
 The GPU time per second of audio falls from 3.84 to **2.75 ms** (**364×**).
 
 ## 5. Summary
