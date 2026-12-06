@@ -164,11 +164,6 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
 {"id": "ch01-0001", "path": "out/ch01-0001.wav", "audio_s": 4.92, "samples": 216972, "sha256": "…"}
 {"done": true, "stopped": false, "passages": 2, …}
 ```
-
-- **One narrator per run:** the voice and sampling are process flags (`--temperature`, `--top-k`, `--top-p`, `--repetition-penalty`, `--max-new-tokens`), so every passage reuses the voice's KV cache. Passages are admitted in file order.
-- **Voices:** `rupert` (English UK) and `savannah` (English US) are bundled; pass `--voice /work/voice.codes.npy --language en_us` for any custom speaker file.
-- **Mastering:** each passage gets a 60 Hz high-pass, the voice's calibrated gain (`--gain-db`) and a true-peak limiter at `--ceiling-dbtp` (−3 dBTP by default).
-- **Stopping:** SIGTERM or SIGINT stops admitting new passages, finishes the ones in flight and ends with `{"done": true, "stopped": true}`.
 - **From Python:** `pip install git+https://github.com/HectorRguez/zonos3-batch` gives a small wrapper around the binary:
 
   ```python
@@ -180,8 +175,7 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
       on_result=lambda r: print(r["path"], r["audio_s"]),
   )
   ```
-- **Building from source:** pass `--build-arg ZAC_VARIANT=full` (default) or `--build-arg ZAC_VARIANT=keep2` to `docker build`.
-
+  
 ## Samples
 
 https://github.com/user-attachments/assets/a9814dab-cdd2-4031-bfd2-f1fa3c78db7f
