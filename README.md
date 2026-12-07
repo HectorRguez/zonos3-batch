@@ -1,5 +1,7 @@
 # zonos3-batch
 
+[Listen](#listen) · [Benchmarks](#5-summary) · [Quickstart](#quickstart) · [Pre-converted GGUFs (HF)](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF) · [Releases](https://github.com/HectorRguez/zonos3-batch/releases) · [Agent Skill](skills/zonos3-batch/SKILL.md)
+
 Zyphra's online speech server for ZONOS3-Mini, `zonos3-server`, is ready in 1–3 s but synthesizes at 26× real time.
 
 Zyphra recommends [sglang-omni](https://github.com/sgl-project/sglang-omni) for high-throughput applications, but it is built to stay warm 24/7: a cold start takes 3–4 minutes on its ~19 GB image.
@@ -18,29 +20,33 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 ## Listen
 
-Every clip below is synthesized offline on an NVIDIA L4 with `zonos3-batch` using ZONOS3-Mini's native hidden-space steering (`steer.gguf` on `L9.attn`, with steer-then-hold so long passages stay expressive without climbing) and the 27 bundled Zyphra voices. Prompts, seeds, and card-rendering scripts live in [`samples/`](samples/manifest.json); all showcase audio, cards, requests, and L4 metrics are hosted together with the pre-converted GGUF weights in [`HectorRguez/ZONOS3-Mini-Batch-GGUF/showcase`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/tree/main/showcase).
+Every clip below is synthesized offline on an NVIDIA L4 with `zonos3-batch` using ZONOS3-Mini's native hidden-space steering (`steer.gguf` on `L9.attn`, with steer-then-hold so long passages stay expressive without climbing) and the 27 bundled Zyphra voices. Play all 9 clips inline with HTML5 audio on [`HectorRguez/ZONOS3-Mini-Batch-GGUF#listen-showcase`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF#listen-showcase); prompts, seeds, and card-rendering scripts live in [`samples/`](samples/manifest.json).
 
 1. **Warm fiction & dialogue with pause markers** — `cillian` (`en_gb`, Irish) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
    [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/01-cillian-fiction.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/01-cillian-fiction.wav)
    <!-- Optional GitHub inline video embed once rendered: paste user-attachments MP4 URL -->
 
-2. **Neutral vs. Steered A/B + Whisper aside (exact same dramatic passage & seed `42`)** — `rupert` (`en_gb`, British) · `full` (80L, 135× RT)
+2. **Neutral vs. Steered A/B (exact same dramatic passage & seed `42`)** — `rupert` (`en_gb`, British) · `full` (80L, 135× RT)
    - **A · Unsteered baseline:** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02a-rupert-neutral.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02a-rupert-neutral.wav)
    - **B · Steered (`expressive +3.0, conversational +2.0`):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02b-rupert-steered.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02b-rupert-steered.wav)
-   - **C · Whispered aside (`delivery.whisper +1.5`):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02c-rupert-whisper.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02c-rupert-whisper.wav)
 
 3. **Energetic technical explainer** — `jett` (`en_us`) · `keep2` (10L, **364× RT**) · `expressive +2.5, conversational +1.5`
    [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/03-jett-explainer.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/03-jett-explainer.wav)
 
-4. **Vocoder A/B: Full 80-layer vs. Pruned 10-layer `keep2` (same passage, controls & seed `404`)** — `imogen` (`en_gb`, British) · `expressive +2.5, conversational +1.5`
-   - **A · `full` (80-layer ZAC, 135× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04a-imogen-full.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04a-imogen-full.wav)
-   - **B · `keep2` (10-layer ZAC, 364× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04b-imogen-keep2.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04b-imogen-keep2.wav)
+<details>
+<summary>More samples: whisper aside, full (80L) vs. keep2 (10L) A/B, documentary &amp; Spanish</summary>
 
-5. **Documentary narration** — `thaddeus` (`en_us`, announcer) · `full` (80L, 135× RT) · `expressive +3.0, dominance +1.5`
-   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/05-thaddeus-documentary.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/05-thaddeus-documentary.wav)
+- **Whispered aside (`delivery.whisper +1.5`)** — `rupert` (`en_gb`, seed `43`) · `full` (80L, 135× RT)
+  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02c-rupert-whisper.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02c-rupert-whisper.wav)
+- **Vocoder A/B: Full 80-layer vs. Pruned 10-layer `keep2` (same passage, controls & seed `404`)** — `imogen` (`en_gb`, British) · `expressive +2.5, conversational +1.5`
+  - **A · `full` (80L, 135× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04a-imogen-full.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04a-imogen-full.wav)
+  - **B · `keep2` (10L, 364× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04b-imogen-keep2.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04b-imogen-keep2.wav)
+- **Documentary narration** — `thaddeus` (`en_us`, announcer) · `full` (80L, 135× RT) · `expressive +3.0, dominance +1.5`
+  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/05-thaddeus-documentary.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/05-thaddeus-documentary.wav)
+- **Multilingual Spanish fiction** — `rodrigo` (`es`) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
+  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/06-rodrigo-spanish.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/06-rodrigo-spanish.wav)
 
-6. **Multilingual Spanish fiction** — `rodrigo` (`es`) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
-   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/06-rodrigo-spanish.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/06-rodrigo-spanish.wav)
+</details>
 
 ## Contents
 
@@ -212,7 +218,14 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
   modal run examples/modal_run.py --voice cillian --variant keep2
   ```
 
-- **Standalone binary & pre-converted GGUFs:** Release tarballs (`zonos3-batch-linux-x86_64.tar.gz`) ship on [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases), and the pre-converted F16 backbone, pre-packed `zac-full.gguf` / `zac-keep2.gguf`, `steer.gguf`, and 27 voice `.codes.npy` files are hosted on Hugging Face at [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF).
+- **Standalone binary & pre-converted GGUFs:** Download `zonos3-batch-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases) (already bundles `steer.gguf` and all 27 `voices/`) and pull the pre-converted F16 backbone and pre-packed ZAC decoder from [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF):
+
+  ```bash
+  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-keep2.gguf --local-dir ./models
+  ./zonos3-batch --model ./models/backbone-f16.gguf --zac ./models/zac-keep2.gguf \
+    --voice cillian --out-dir out requests.jsonl
+  ```
+
 - **For coding agents:** [`skills/zonos3-batch/SKILL.md`](skills/zonos3-batch/SKILL.md) packages the CLI/JSONL contract, voices, and safe steering doses for agentic workflows.
 
 ## Steering and voices

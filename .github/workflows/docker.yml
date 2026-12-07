@@ -23,13 +23,13 @@ jobs:
         include:
           - variant: full
             tags: |
-              type=raw,value=latest,enable={{is_default_branch}}
-              type=raw,value=full,enable={{is_default_branch}}
+              type=raw,value=latest,enable=${{ github.ref_name == 'main' || (github.event_name == 'release' && !github.event.release.prerelease) }}
+              type=raw,value=full,enable=${{ github.ref_name == 'main' || (github.event_name == 'release' && !github.event.release.prerelease) }}
               type=semver,pattern={{version}}
               type=sha,prefix=sha-
           - variant: keep2
             tags: |
-              type=raw,value=keep2,enable={{is_default_branch}}
+              type=raw,value=keep2,enable=${{ github.ref_name == 'main' || (github.event_name == 'release' && !github.event.release.prerelease) }}
               type=semver,pattern={{version}}-keep2
               type=sha,prefix=sha-,suffix=-keep2
     permissions:
