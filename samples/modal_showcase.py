@@ -81,34 +81,21 @@ def _strip_staging_banner(readme: str) -> str:
 
 def _update_files_table(readme: str, gguf_meta: dict[str, tuple[str, str]]) -> str:
     descriptions = {
-        "backbone-f16.gguf": (
-            "Unquantized F16 GGUF conversion of `Zyphra/ZONOS3-Mini` (`lm/zonos3_mini`) with official pause, "
-            "start, and phoneme text rows (`pause_tokens_s5000.pt`) appended (bit-for-bit identical on plain text)."
-        ),
-        "zac-full.gguf": (
-            "Pre-packed 80-layer ZAC audio decoder (`zonos3-prepack`: MAT weights pre-converted F32→F16 on disk "
-            "for zero cold-start CPU conversion)."
-        ),
-        "zac-keep2.gguf": "Pre-packed pruned 10-layer ZAC audio decoder (`keep2` tier — 364× RT on NVIDIA L4).",
-        "steer.gguf": (
-            "Official `studio_mect60k_x10` steering bundle built from commit `a50e141` (39 reference-mode "
-            "hidden-space directions on `L9.attn` / source 19 + Mandarin source 15) with calibrated "
-            "`steer_release` defaults (`onset 4 s, ramp 1 s, hold 0.35`)."
-        ),
+        "backbone-f16.gguf": "Unquantized F16 backbone + official pause/phoneme text rows",
+        "zac-full.gguf": "Pre-packed 80-layer ZAC vocoder (135× RT on L4)",
+        "zac-keep2.gguf": "Pre-packed 10-layer `keep2` ZAC vocoder (364× RT on L4)",
+        "steer.gguf": "Rebuilt `studio_mect60k_x10` steering bundle with `steer_release`",
     }
     rows = [
-        "| Path | Size | SHA-256 (prefix) | Description |",
+        "| File | Size | SHA-256 | Description |",
         "|---|---:|---|---|",
     ]
     for name in ("backbone-f16.gguf", "zac-full.gguf", "zac-keep2.gguf", "steer.gguf"):
         size_s, digest = gguf_meta.get(name, ("—", "—"))
         short_sha = f"`{digest[:12]}`" if digest != "—" else "—"
         rows.append(f"| `{name}` | {size_s} | {short_sha} | {descriptions[name]} |")
-    rows.extend(
-        [
-            "| `voices/` | 0.3 MB | — | All 27 pre-encoded official Zyphra `.codes.npy` reference voices across 10 languages + `voices.json` registry (only `.codes.npy` files used by `zonos3-batch` are included). |",
-            "| `showcase/` | — | — | Lossless 44.1 kHz WAVs (`audio/`), 192 kbps MP3 previews (`mp3/`), 720×110 captioned waveform MP4 cards (`cards/`), `manifest.json`, `requests.jsonl`, `metadata.jsonl`, and L4 metrics (`metrics.json`, `metrics/l4_benchmarks.json`). |",
-        ]
+    rows.append(
+        "| `showcase/` | — | — | Audio samples (`audio/`, `mp3/`, `cards/`), `manifest.json`, and L4 metrics |"
     )
     table = "<!-- FILES_TABLE_START -->\n" + "\n".join(rows) + "\n<!-- FILES_TABLE_END -->"
     return re.sub(
