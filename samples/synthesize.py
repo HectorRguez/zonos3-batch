@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         grouped[(clip["decoder"], clip["voice"])].append(clip)
 
     args.raw_dir.mkdir(parents=True, exist_ok=True)
+    run_metrics: list[dict] = []
     for (decoder, voice), clips in grouped.items():
         with tempfile.TemporaryDirectory(prefix=f"z3-{decoder}-{voice}-") as tmp_s:
             tmp = Path(tmp_s)
@@ -84,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
                 ]
                 try:
                     print(f"==> [{decoder}] voice={voice} ({len(clips)} clips)", flush=True)
-                    subprocess.run(cmd, check=True)
+                    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, check=True)
                 finally:
                     mounted_req.unlink(missing_ok=True)
             else:
@@ -100,7 +101,21 @@ def main(argv: list[str] | None = None) -> int:
                     str(req_path),
                 ]
                 print(f"==> [{decoder}] voice={voice} ({len(clips)} clips)", flush=True)
-                subprocess.run(cmd, check=True)
+                proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, check=True)
+
+            results: list[dict] = []
+            stats: dict = {}
+            for line in proc.stdout.splitlines():
+                if not line.startswith("{"):
+                    continue
+                msg = json.loads(line)
+                if msg.get("done"):
+                    stats = msg
+                else:
+                    results.append(msg)
+            run_metrics.append({"decoder": decoder, "voice": voice, "clips": results, "stats": stats})
+
+    (args.raw_dir / "metrics.json").write_text(json.dumps({"runs": run_metrics}, indent=2) + "\n", encoding="utf-8")
 
     if args.out_dir is not None:
         render_script = Path(__file__).resolve().parent / "render_cards.py"

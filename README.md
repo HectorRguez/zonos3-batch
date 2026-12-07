@@ -18,33 +18,29 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 ## Listen
 
-Every clip below is synthesized offline on an NVIDIA L4 with `zonos3-batch` using ZONOS3-Mini's native hidden-space steering (`steer.gguf` on `L9.attn`, with steer-then-hold so long passages stay expressive without climbing) and the 27 bundled Zyphra voices. Prompts, seeds, and card-rendering scripts live in [`samples/`](samples/manifest.json); lossless 44.1 kHz WAVs and transcripts are mirrored in [`HectorRguez/zonos3-batch-showcase`](https://huggingface.co/datasets/HectorRguez/zonos3-batch-showcase).
+Every clip below is synthesized offline on an NVIDIA L4 with `zonos3-batch` using ZONOS3-Mini's native hidden-space steering (`steer.gguf` on `L9.attn`, with steer-then-hold so long passages stay expressive without climbing) and the 27 bundled Zyphra voices. Prompts, seeds, and card-rendering scripts live in [`samples/`](samples/manifest.json); all showcase audio, cards, requests, and L4 metrics are hosted together with the pre-converted GGUF weights in [`HectorRguez/ZONOS3-Mini-Batch-GGUF/showcase`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/tree/main/showcase).
 
 1. **Warm fiction & dialogue with pause markers** — `cillian` (`en_gb`, Irish) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
-   <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/01-cillian-fiction.mp4 -->
+   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/01-cillian-fiction.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/01-cillian-fiction.wav)
+   <!-- Optional GitHub inline video embed once rendered: paste user-attachments MP4 URL -->
 
 2. **Neutral vs. Steered A/B + Whisper aside (exact same dramatic passage & seed `42`)** — `rupert` (`en_gb`, British) · `full` (80L, 135× RT)
-   - **A · Unsteered baseline:**
-     <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/02a-rupert-neutral.mp4 -->
-   - **B · Steered (`expressive +3.0, conversational +2.0`):**
-     <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/02b-rupert-steered.mp4 -->
-   - **C · Whispered aside (`delivery.whisper +1.5`):**
-     <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/02c-rupert-whisper.mp4 -->
+   - **A · Unsteered baseline:** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02a-rupert-neutral.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02a-rupert-neutral.wav)
+   - **B · Steered (`expressive +3.0, conversational +2.0`):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02b-rupert-steered.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02b-rupert-steered.wav)
+   - **C · Whispered aside (`delivery.whisper +1.5`):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02c-rupert-whisper.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02c-rupert-whisper.wav)
 
 3. **Energetic technical explainer** — `jett` (`en_us`) · `keep2` (10L, **364× RT**) · `expressive +2.5, conversational +1.5`
-   <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/03-jett-explainer.mp4 -->
+   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/03-jett-explainer.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/03-jett-explainer.wav)
 
 4. **Vocoder A/B: Full 80-layer vs. Pruned 10-layer `keep2` (same passage, controls & seed `404`)** — `imogen` (`en_gb`, British) · `expressive +2.5, conversational +1.5`
-   - **A · `full` (80-layer ZAC, 135× RT):**
-     <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/04a-imogen-full.mp4 -->
-   - **B · `keep2` (10-layer ZAC, 364× RT):**
-     <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/04b-imogen-keep2.mp4 -->
+   - **A · `full` (80-layer ZAC, 135× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04a-imogen-full.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04a-imogen-full.wav)
+   - **B · `keep2` (10-layer ZAC, 364× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04b-imogen-keep2.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04b-imogen-keep2.wav)
 
 5. **Documentary narration** — `thaddeus` (`en_us`, announcer) · `full` (80L, 135× RT) · `expressive +3.0, dominance +1.5`
-   <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/05-thaddeus-documentary.mp4 -->
+   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/05-thaddeus-documentary.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/05-thaddeus-documentary.wav)
 
 6. **Multilingual Spanish fiction** — `rodrigo` (`es`) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
-   <!-- Phase 2: paste GitHub-hosted 720x110 MP4 URL for samples/out/cards/06-rodrigo-spanish.mp4 -->
+   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/06-rodrigo-spanish.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/06-rodrigo-spanish.wav)
 
 ## Contents
 

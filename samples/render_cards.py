@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Render 720x110 captioned waveform MP4 cards and Hugging Face WAV/MP3/metadata exports.
+"""Render 720x110 captioned waveform MP4 cards and `showcase/` assets for HectorRguez/ZONOS3-Mini-Batch-GGUF.
 
-Reads `samples/manifest.json` and synthesized `<wav-dir>/<id>.wav` files, then produces:
-  - `<out-dir>/cards/<id>.mp4`   720x110 H.264/AAC captioned waveform cards for GitHub README
-  - `<out-dir>/hf/audio/<id>.wav`  lossless 44.1 kHz mono PCM16 WAVs (loudness-matched by default)
-  - `<out-dir>/hf/mp3/<id>.mp3`    192 kbps MP3 previews
-  - `<out-dir>/hf/metadata.jsonl`  Hugging Face Datasets AudioFolder metadata
+Reads `samples/manifest.json` and synthesized `<wav-dir>/<id>.wav` files, then produces a single upload-ready
+`<out-dir>/showcase/` directory:
+  - `<out-dir>/showcase/cards/<id>.mp4`   720x110 H.264/AAC captioned waveform cards
+  - `<out-dir>/showcase/audio/<id>.wav`   lossless 44.1 kHz mono PCM16 WAVs (loudness-matched by default)
+  - `<out-dir>/showcase/mp3/<id>.mp3`     192 kbps MP3 previews (for HF Model Card inline `<audio>`)
+  - `<out-dir>/showcase/metadata.jsonl`   measured durations & per-clip metadata
+  - `<out-dir>/showcase/manifest.json`    verbatim showcase manifest
+  - `<out-dir>/showcase/requests.jsonl`   verbatim JSONL requests (if present next to manifest.json)
+  - `<out-dir>/showcase/metrics.json`     L4 synthesis run stats (if present in `<wav-dir>/metrics.json`)
 
 Requires only Python 3.10+ stdlib and `ffmpeg` / `ffprobe`. Uses ffmpeg's `drawtext` filter when
 available (standard on Linux/Ubuntu), with a built-in pure-Python PNG bitmap-font fallback so the
@@ -563,11 +567,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"No clips matched --ids {args.ids}", file=sys.stderr)
             return 1
 
-    cards_dir = args.out_dir / "cards"
-    hf_dir = args.out_dir / "hf"
-    hf_audio_dir = hf_dir / "audio"
-    hf_mp3_dir = hf_dir / "mp3"
-    hf_dir.mkdir(parents=True, exist_ok=True)
+    showcase_dir = args.out_dir / "showcase"
+    cards_dir = showcase_dir / "cards"
+    audio_dir = showcase_dir / "audio"
+    mp3_dir = showcase_dir / "mp3"
+    showcase_dir.mkdir(parents=True, exist_ok=True)
 
     metadata_rows: list[dict] = []
     for clip in clips:
@@ -576,8 +580,8 @@ def main(argv: list[str] | None = None) -> int:
         if not src_wav.is_file():
             print(f"Missing raw WAV: {src_wav}", file=sys.stderr)
             return 1
-        dst_wav = hf_audio_dir / f"{cid}.wav"
-        dst_mp3 = hf_mp3_dir / f"{cid}.mp3"
+        dst_wav = audio_dir / f"{cid}.wav"
+        dst_mp3 = mp3_dir / f"{cid}.mp3"
         dst_mp4 = cards_dir / f"{cid}.mp4"
         duration_s = normalize_audio(src_wav, dst_wav, dst_mp3, normalize=not args.no_normalize)
         render_card_mp4(clip, dst_wav, dst_mp4, duration_s)
@@ -603,11 +607,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"Rendered {cid}: {duration_s:.2f}s -> {dst_mp4} (+ WAV/MP3)")
 
-    meta_path = hf_dir / "metadata.jsonl"
+    meta_path = showcase_dir / "metadata.jsonl"
     with meta_path.open("w", encoding="utf-8") as f:
         for row in metadata_rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"Wrote {len(metadata_rows)} metadata rows to {meta_path}")
+    shutil.copy2(args.manifest, showcase_dir / "manifest.json")
+    req_src = args.manifest.parent / "requests.jsonl"
+    if req_src.is_file():
+        shutil.copy2(req_src, showcase_dir / "requests.jsonl")
+    metrics_src = args.wav_dir / "metrics.json"
+    if metrics_src.is_file():
+        shutil.copy2(metrics_src, showcase_dir / "metrics.json")
+    print(f"Wrote {len(metadata_rows)} metadata rows and showcase bundle to {showcase_dir}")
     return 0
 
 

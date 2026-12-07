@@ -130,6 +130,7 @@ jobs:
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
           gh release upload "${TAG}" zonos3-batch-linux-x86_64.tar.gz SHA256SUMS.txt --clobber
