@@ -8,9 +8,9 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=13" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=13" />
-    <img alt="Time to synthesize a 16.5-hour book on an NVIDIA L4, warm (model loaded) and cold (boot included): Zyphra zonos3-server 38 m 13 s; sglang-omni full 10 m 00 s warm, 13 m 55 s cold; zonos3-batch full (default) 7 m 20 s warm, 7 m 28 s cold; sglang-omni keep2 4 m 13 s warm, 7 m 34 s cold; zonos3-batch keep2 2 m 43 s warm, 2 m 51 s cold." src="assets/gpu-benchmarks-light.svg?v=13" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-benchmarks-dark.svg?v=14" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/gpu-benchmarks-light.svg?v=14" />
+    <img alt="Time to synthesize a 16.5-hour book on an NVIDIA L4, warm (model loaded) and cold (boot included): Zyphra zonos3-server 38 m 13 s (off the scale); sglang-omni full 10 m 00 s warm, 13 m 55 s cold; zonos3-batch full 7 m 20 s warm, 7 m 28 s cold; sglang-omni keep2 4 m 13 s warm, 7 m 34 s cold; zonos3-batch keep2 2 m 43 s warm, 2 m 51 s cold." src="assets/gpu-benchmarks-light.svg?v=14" width="100%" />
   </picture>
 </p>
 
