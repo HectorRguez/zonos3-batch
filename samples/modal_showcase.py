@@ -81,10 +81,10 @@ def _strip_staging_banner(readme: str) -> str:
 
 def _update_files_table(readme: str, gguf_meta: dict[str, tuple[str, str]]) -> str:
     descriptions = {
-        "backbone-f16.gguf": "Unquantized F16 backbone + official pause/phoneme text rows",
+        "backbone-f16.gguf": "Unquantized F16 backbone + pause/phoneme text rows",
         "zac-full.gguf": "Pre-packed 80-layer ZAC vocoder (135× RT on L4)",
         "zac-keep2.gguf": "Pre-packed 10-layer `keep2` ZAC vocoder (364× RT on L4)",
-        "steer.gguf": "Rebuilt `studio_mect60k_x10` steering bundle with `steer_release`",
+        "steer.gguf": "Upstream `studio_mect60k_x10` bundle rebuilt from `a50e141`",
     }
     rows = [
         "| File | Size | SHA-256 | Description |",
