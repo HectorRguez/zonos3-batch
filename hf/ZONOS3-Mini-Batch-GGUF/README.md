@@ -31,9 +31,9 @@ tags:
 
 Pre-converted GGUF weights for [**zonos3-batch**](https://github.com/HectorRguez/zonos3-batch) — an offline C++/CUDA batch engine for [`Zyphra/ZONOS3-Mini`](https://huggingface.co/Zyphra/ZONOS3-Mini) (**364× RT** `keep2` / **135× RT** `full` on an NVIDIA L4, ~8 s cold boot, 4.5–6.5 GB VRAM).
 
-**What's different from upstream [`Zyphra/ZONOS3-Mini`](https://huggingface.co/Zyphra/ZONOS3-Mini):**
-- **`backbone-f16.gguf`:** Unquantized F16 GGUF (upstream HF only ships PTQ-quantized `backbone-ptq*.gguf`), matching `sglang-omni` quality without needing PyTorch to convert.
-- **`zac-full.gguf` / `zac-keep2.gguf`:** Pre-packed F16 vocoder weights (`zonos3-prepack`) for zero cold-start CPU conversion.
+**Why this repo exists (not in upstream [`Zyphra/ZONOS3-Mini`](https://huggingface.co/Zyphra/ZONOS3-Mini)):**
+- **`backbone-f16.gguf`:** Unquantized F16 GGUF converted from Zyphra's safetensors — upstream HF only publishes quantized `backbone-ptq*.gguf`, so this gives full F16 quality (matching `sglang-omni` WER/UTMOS) without installing PyTorch to convert it yourself.
+- **`zac-full.gguf` & `zac-keep2.gguf`:** Pre-packed F16 vocoder GGUFs built with [`zonos3-prepack`](https://github.com/HectorRguez/zonos3-batch/blob/main/cpp/zonos3-prepack.cpp) — upstream HF ships F32 vocoders (`zac.gguf` 2.2 GB, `zac-keep2.gguf` 452 MB); pre-packing roughly halves disk size and eliminates cold-start CPU conversion.
 
 ![16.5-hour audiobook synthesis time on an NVIDIA L4](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/assets/gpu-benchmarks.svg)
 
@@ -65,10 +65,9 @@ Lossless 44.1 kHz WAVs, waveform MP4 cards, prompts, and L4 metrics are in [`sho
 <!-- FILES_TABLE_START -->
 | File | Description |
 |---|---|
-| `backbone-f16.gguf` | Unquantized F16 backbone + pause/phoneme text rows |
-| `zac-full.gguf` | Pre-packed 80-layer ZAC vocoder (135× RT on L4) |
-| `zac-keep2.gguf` | Pre-packed 10-layer `keep2` ZAC vocoder (364× RT on L4) |
-| `steer.gguf` | Upstream `studio_mect60k_x10` bundle rebuilt from `a50e141` |
+| `backbone-f16.gguf` | Unquantized F16 backbone GGUF (+ pause/phoneme text rows) |
+| `zac-full.gguf` | Pre-packed F16 80-layer ZAC vocoder (135× RT on L4) |
+| `zac-keep2.gguf` | Pre-packed F16 10-layer `keep2` ZAC vocoder (364× RT on L4) |
 | `showcase/` | Audio samples (`audio/`, `mp3/`, `cards/`), `manifest.json`, and L4 metrics |
 <!-- FILES_TABLE_END -->
 

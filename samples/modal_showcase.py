@@ -9,7 +9,7 @@ Examples:
     # 2. Test against feature-branch CI image tags before merging to main:
     ZONOS3_FULL_TAG=sha-c9e4cb5 ZONOS3_KEEP2_TAG=sha-c9e4cb5-keep2 modal run samples/modal_showcase.py
 
-    # 3. Synthesize, save locally, AND push all 4 GGUFs (backbone-f16, zac-full, zac-keep2, rebuilt steer.gguf) + showcase/
+    # 3. Synthesize, save locally, AND push the 3 GGUFs (backbone-f16, zac-full, zac-keep2) + showcase/
     #    directly from Modal's datacenter network to HectorRguez/ZONOS3-Mini-Batch-GGUF (stays private unless --make-public):
     modal run samples/modal_showcase.py --push-hf
 """
@@ -61,15 +61,6 @@ def _fmt_size(num_bytes: int) -> str:
     return f"{num_bytes / (1 << 20):.1f} MB"
 
 
-def _verify_steer_release(steer_path: Path) -> None:
-    data = steer_path.read_bytes()
-    if b"zonos3_steer.steer_release" not in data:
-        raise RuntimeError(
-            f"{steer_path} does not contain zonos3_steer.steer_release metadata; "
-            "ensure the image was built from the updated Dockerfile."
-        )
-
-
 def _strip_staging_banner(readme: str) -> str:
     return re.sub(
         r"\n?<!-- STAGING_BANNER_START -->.*?<!-- STAGING_BANNER_END -->\n?",
@@ -81,16 +72,15 @@ def _strip_staging_banner(readme: str) -> str:
 
 def _update_files_table(readme: str, gguf_meta: dict[str, tuple[str, str]]) -> str:
     descriptions = {
-        "backbone-f16.gguf": "Unquantized F16 backbone + pause/phoneme text rows",
-        "zac-full.gguf": "Pre-packed 80-layer ZAC vocoder (135× RT on L4)",
-        "zac-keep2.gguf": "Pre-packed 10-layer `keep2` ZAC vocoder (364× RT on L4)",
-        "steer.gguf": "Upstream `studio_mect60k_x10` bundle rebuilt from `a50e141`",
+        "backbone-f16.gguf": "Unquantized F16 backbone GGUF (+ pause/phoneme text rows)",
+        "zac-full.gguf": "Pre-packed F16 80-layer ZAC vocoder (135× RT on L4)",
+        "zac-keep2.gguf": "Pre-packed F16 10-layer `keep2` ZAC vocoder (364× RT on L4)",
     }
     rows = [
         "| File | Size | SHA-256 | Description |",
         "|---|---:|---|---|",
     ]
-    for name in ("backbone-f16.gguf", "zac-full.gguf", "zac-keep2.gguf", "steer.gguf"):
+    for name in ("backbone-f16.gguf", "zac-full.gguf", "zac-keep2.gguf"):
         size_s, digest = gguf_meta.get(name, ("—", "—"))
         short_sha = f"`{digest[:12]}`" if digest != "—" else "—"
         rows.append(f"| `{name}` | {size_s} | {short_sha} | {descriptions[name]} |")
@@ -240,12 +230,10 @@ def upload_full_ggufs_and_showcase(
     from huggingface_hub import CommitOperationAdd, HfApi
 
     models_dir = Path("/models/gguf")
-    steer_path = models_dir / "steer.gguf"
-    _verify_steer_release(steer_path)
 
     gguf_meta: dict[str, tuple[str, str]] = {"zac-keep2.gguf": keep2_meta}
     ops: list[CommitOperationAdd] = []
-    for name in ("backbone-f16.gguf", "zac-full.gguf", "steer.gguf"):
+    for name in ("backbone-f16.gguf", "zac-full.gguf"):
         p = models_dir / name
         if not p.is_file():
             raise FileNotFoundError(f"Missing {p} in full image")
@@ -263,7 +251,7 @@ def upload_full_ggufs_and_showcase(
         repo_id=repo_id,
         repo_type="model",
         operations=ops,
-        commit_message="Upload pre-converted GGUF weights, steer.gguf (with steer_release), and L4 showcase",
+        commit_message="Upload pre-converted F16 backbone & pre-packed ZAC GGUF weights and L4 showcase",
     )
     if make_public:
         api.update_repo_visibility(repo_id=repo_id, repo_type="model", private=False)
@@ -341,7 +329,7 @@ def main(
         readme_template = hf_readme_path.read_text(encoding="utf-8")
         print(f"Uploading zac-keep2.gguf from Modal to {hf_repo}...")
         keep2_meta = upload_keep2_gguf.remote(hf_repo, hf_token)
-        print(f"Uploading backbone-f16.gguf, zac-full.gguf, steer.gguf, showcase/ & README.md to {hf_repo}...")
+        print(f"Uploading backbone-f16.gguf, zac-full.gguf, showcase/ & README.md to {hf_repo}...")
         result = upload_full_ggufs_and_showcase.remote(
             hf_repo, hf_token, keep2_meta, showcase_files, readme_template, make_public
         )

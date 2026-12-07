@@ -137,14 +137,14 @@ Each step removed the largest block left by the one before it: the idle GPU, the
 
 ## Quickstart
 
-Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional hidden-space `controls` (all 39 reference-mode steering directions from Zyphra's `steer.gguf` work per passage without invalidating the shared voice prefix cache):
+Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional style `controls` (Zyphra's steering directions work per passage without invalidating the shared voice prefix cache):
 
 ```jsonl
 {"id": "ch01-0001", "input": "It was a bright cold day in April, and the clocks were striking thirteen.", "seed": 42}
 {"id": "ch01-0002", "input": "\"Don't open that door!\" he whispered.", "seed": 43, "controls": {"expressive.expressive": 3.0, "delivery.conversational": 2.0}}
 ```
 
-Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights, `steer.gguf`, and Zyphra's voices in [`voices.json`](voices.json) bundled):
+Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights and Zyphra's voices in [`voices.json`](voices.json) bundled):
 
 ```bash
 # Default: F16 backbone + full 80-layer ZAC decoder
