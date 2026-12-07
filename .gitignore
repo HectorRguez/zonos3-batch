@@ -14,3 +14,6 @@ books/
 *.npy
 .DS_Store
 work/
+samples/raw/
+samples/out/
+modal_out/

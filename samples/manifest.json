@@ -1,0 +1,173 @@
+{
+  "description": "Expressive audio showcase manifest for zonos3-batch (6 showcase clips, 9 renders including two same-seed A/B comparisons).",
+  "default_steer_release": {
+    "onset_seconds": 4.0,
+    "ramp_seconds": 1.0,
+    "hold": 0.35
+  },
+  "clips": [
+    {
+      "id": "01-cillian-fiction",
+      "group": "01-fiction",
+      "title": "Warm fiction & dialogue (with pause markers)",
+      "voice": "cillian",
+      "voice_label": "Cillian (en_gb · Irish)",
+      "language": "en_gb",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 101,
+      "controls": {
+        "expressive.expressive": 3.0,
+        "delivery.conversational": 2.0
+      },
+      "controls_label": "expressive +3.0, conversational +2.0",
+      "input": "\"You're telling me it's been ticking down for twenty years?\" Mara leaned over the brass rail.\ue004 \"Closer to thirty,\" the watchmaker said, smiling without looking up.\ue003 \"And if you touch that spring, we'll both find out what happens next.\""
+    },
+    {
+      "id": "02a-rupert-neutral",
+      "group": "02-steering-ab",
+      "ab_role": "A: Unsteered baseline (same text & seed)",
+      "title": "Dramatic scene — Neutral baseline",
+      "voice": "rupert",
+      "voice_label": "Rupert (en_gb · British)",
+      "language": "en_gb",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 42,
+      "controls": {},
+      "controls_label": "unsteered (baseline)",
+      "input": "\"Wait — don't open that door!\" Thomas caught her wrist just shy of the brass handle. \"Every single light in the harbor went out five minutes ago, and nobody down on the pier is answering the radio.\""
+    },
+    {
+      "id": "02b-rupert-steered",
+      "group": "02-steering-ab",
+      "ab_role": "B: Hidden-space steered (same text & seed)",
+      "title": "Dramatic scene — Steered (L9.attn)",
+      "voice": "rupert",
+      "voice_label": "Rupert (en_gb · British)",
+      "language": "en_gb",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 42,
+      "controls": {
+        "expressive.expressive": 3.0,
+        "delivery.conversational": 2.0
+      },
+      "controls_label": "expressive +3.0, conversational +2.0",
+      "input": "\"Wait — don't open that door!\" Thomas caught her wrist just shy of the brass handle. \"Every single light in the harbor went out five minutes ago, and nobody down on the pier is answering the radio.\""
+    },
+    {
+      "id": "02c-rupert-whisper",
+      "group": "02-steering-ab",
+      "ab_role": "C: Whispered aside (delivery.whisper)",
+      "title": "Dramatic scene — Whispered aside",
+      "voice": "rupert",
+      "voice_label": "Rupert (en_gb · British)",
+      "language": "en_gb",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 43,
+      "controls": {
+        "delivery.whisper": 1.5
+      },
+      "controls_label": "delivery.whisper +1.5",
+      "input": "\"Listen carefully. Keep your head down, stay behind the crates, and don't make a sound until the patrol boat clears the breakwater.\""
+    },
+    {
+      "id": "03-jett-explainer",
+      "group": "03-explainer",
+      "title": "Technical explainer (keep2 fast tier)",
+      "voice": "jett",
+      "voice_label": "Jett (en_us · Energetic)",
+      "language": "en_us",
+      "decoder": "keep2",
+      "decoder_label": "keep2 (10L)",
+      "speed_label": "364x RT on L4",
+      "seed": 303,
+      "controls": {
+        "expressive.expressive": 2.5,
+        "delivery.conversational": 1.5
+      },
+      "controls_label": "expressive +2.5, conversational +1.5",
+      "input": "Here's the wild part about continuous batching. Instead of waiting for the longest paragraph to finish while two hundred GPU slots sit idle, you evict each slot the millisecond it stops — and refill it on the very next decode step."
+    },
+    {
+      "id": "04a-imogen-full",
+      "group": "04-decoder-ab",
+      "ab_role": "A: Full 80-layer ZAC decoder (same tokens & seed)",
+      "title": "Vocoder A/B — Full 80-layer decoder",
+      "voice": "imogen",
+      "voice_label": "Imogen (en_gb · British)",
+      "language": "en_gb",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 404,
+      "controls": {
+        "expressive.expressive": 2.5,
+        "delivery.conversational": 1.5
+      },
+      "controls_label": "expressive +2.5, conversational +1.5",
+      "input": "At four in the morning, the observatory dome finally cracked open to a sky so clear you could trace the dust lanes of Cygnus with the naked eye. She poured two mugs of bitter coffee and smiled. \"Alright, then — let's see what you found.\""
+    },
+    {
+      "id": "04b-imogen-keep2",
+      "group": "04-decoder-ab",
+      "ab_role": "B: Pruned 10-layer keep2 decoder (same tokens & seed)",
+      "title": "Vocoder A/B — Pruned 10-layer keep2",
+      "voice": "imogen",
+      "voice_label": "Imogen (en_gb · British)",
+      "language": "en_gb",
+      "decoder": "keep2",
+      "decoder_label": "keep2 (10L)",
+      "speed_label": "364x RT on L4",
+      "seed": 404,
+      "controls": {
+        "expressive.expressive": 2.5,
+        "delivery.conversational": 1.5
+      },
+      "controls_label": "expressive +2.5, conversational +1.5",
+      "input": "At four in the morning, the observatory dome finally cracked open to a sky so clear you could trace the dust lanes of Cygnus with the naked eye. She poured two mugs of bitter coffee and smiled. \"Alright, then — let's see what you found.\""
+    },
+    {
+      "id": "05-thaddeus-documentary",
+      "group": "05-documentary",
+      "title": "Documentary narration",
+      "voice": "thaddeus",
+      "voice_label": "Thaddeus (en_us · Announcer)",
+      "language": "en_us",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 505,
+      "controls": {
+        "expressive.expressive": 3.0,
+        "mood.dominance": 1.5
+      },
+      "controls_label": "expressive +3.0, dominance +1.5",
+      "input": "Three miles beneath the Atlantic, sunlight never arrives. Yet along a single volcanic vent — superheated to four hundred degrees — entire cities of blind shrimp and crimson tubeworms thrive in total darkness.\ue004 Life, it turns out, never needed the sun."
+    },
+    {
+      "id": "06-rodrigo-spanish",
+      "group": "06-spanish",
+      "title": "Multilingual Spanish fiction",
+      "voice": "rodrigo",
+      "voice_label": "Rodrigo (es · Spanish)",
+      "language": "es",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
+      "seed": 606,
+      "controls": {
+        "expressive.expressive": 3.0,
+        "delivery.conversational": 2.0
+      },
+      "controls_label": "expressive +3.0, conversational +2.0",
+      "input": "\"¿De verdad pensabas marcharte sin despedirte?\" Elena dejó las llaves sobre la mesa de madera y lo miró en silencio.\ue003 \"El último tren hacia Sevilla sale en veinte minutos, así que dime ahora mismo si vienes conmigo o te quedas aquí.\""
+    }
+  ]
+}

@@ -3556,10 +3556,10 @@ index 71a581e..482f5ba 100644
  // Whole-utterance decode of min(eos (if >= 0), H - (n_codebooks-1)) frames.
 diff --git a/servers/ggml/src/zonos3-gpu-sampler.cu b/servers/ggml/src/zonos3-gpu-sampler.cu
 new file mode 100644
-index 0000000..b732c0a
+index 0000000..e27bc90
 --- /dev/null
 +++ b/servers/ggml/src/zonos3-gpu-sampler.cu
-@@ -0,0 +1,659 @@
+@@ -0,0 +1,671 @@
 +// Fused GPU top-k + softcap + sampler for zonos3-batch; see zonos3-gpu-sampler.h.
 +// Compiled without fast math so softcap (tanhf) and softmax (expf) match the CPU sampler's distribution.
 +#include "zonos3-gpu-sampler.h"
@@ -4079,9 +4079,9 @@ index 0000000..b732c0a
 +zonos3_gpu_sampler * zgs_create(void * cuda_stream, const zgs_params & p) {
 +    if (p.codebook_size <= 0 || p.codebook_size > MAX_CODEBOOK || p.vocab < p.codebook_size ||
 +        p.top_k <= 0 || p.top_k + std::max(0, p.rep_window) + 1 > MAX_CAND ||
-+        p.W > 32 || p.ncb > 32) {
-+        fprintf(stderr, "zonos3-gpu-sampler: unsupported shape (vocab=%d codebook=%d top_k=%d rep_win=%d W=%d)\n",
-+                p.vocab, p.codebook_size, p.top_k, p.rep_window, p.W);
++        p.W > 32 || p.ncb > 32 || p.n_steer < 0 || p.n_steer > 32 || (p.n_steer > 0 && p.hidden_size <= 0)) {
++        fprintf(stderr, "zonos3-gpu-sampler: unsupported shape (vocab=%d codebook=%d top_k=%d rep_win=%d W=%d n_steer=%d)\n",
++                p.vocab, p.codebook_size, p.top_k, p.rep_window, p.W, p.n_steer);
 +        return nullptr;
 +    }
 +    auto * s = new zonos3_gpu_sampler();
@@ -4103,6 +4103,10 @@ index 0000000..b732c0a
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.pos_cache, N * sizeof(int32_t), cudaHostAllocDefault));
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.mask, N * (size_t) p.slot_cap * sizeof(uint16_t), cudaHostAllocDefault));
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.active, N * sizeof(float), cudaHostAllocDefault));
++        if (p.n_steer > 0) {
++            ZGS_CHECK(cudaHostAlloc(&bf.h.steer, (size_t) p.n_steer * N * (size_t) p.hidden_size * sizeof(float),
++                                    cudaHostAllocDefault));
++        }
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.frame, N * sizeof(int32_t), cudaHostAllocDefault));
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.prefill, N * sizeof(int32_t), cudaHostAllocDefault));
 +        ZGS_CHECK(cudaHostAlloc(&bf.h.u, rows * sizeof(double), cudaHostAllocDefault));
@@ -4133,6 +4137,7 @@ index 0000000..b732c0a
 +    cudaFree(s->d_hist); cudaFree(s->d_hlen); cudaFree(s->d_hhead); cudaFree(s->d_next_ids);
 +    for (auto & bf : s->b) {
 +        cudaFreeHost(bf.h.pos_rope); cudaFreeHost(bf.h.pos_cache); cudaFreeHost(bf.h.mask); cudaFreeHost(bf.h.active);
++        if (bf.h.steer) cudaFreeHost(bf.h.steer);
 +        cudaFreeHost(bf.h.frame); cudaFreeHost(bf.h.prefill); cudaFreeHost(bf.h.u); cudaFreeHost(bf.h_tok);
 +        cudaFree(bf.d_frame); cudaFree(bf.d_prefill); cudaFree(bf.d_tok); cudaFree(bf.d_u);
 +        cudaEventDestroy(bf.done);
@@ -4153,6 +4158,13 @@ index 0000000..b732c0a
 +    if (io.pos_cache) ZGS_CHECK(cudaMemcpyAsync(io.pos_cache, bf.h.pos_cache, w * sizeof(int32_t), cudaMemcpyHostToDevice, s->stream));
 +    ZGS_CHECK(cudaMemcpyAsync(io.mask, bf.h.mask, (size_t) w * p.slot_cap * sizeof(uint16_t), cudaMemcpyHostToDevice, s->stream));
 +    ZGS_CHECK(cudaMemcpyAsync(io.active, bf.h.active, w * sizeof(float), cudaMemcpyHostToDevice, s->stream));
++    for (int j = 0; j < p.n_steer; ++j) {
++        if (io.steer[j]) {
++            const float * src = bf.h.steer + (size_t) j * p.n_slots * p.hidden_size;
++            ZGS_CHECK(cudaMemcpyAsync(io.steer[j], src, (size_t) w * p.hidden_size * sizeof(float),
++                                      cudaMemcpyHostToDevice, s->stream));
++        }
++    }
 +    ZGS_CHECK(cudaMemcpyAsync(bf.d_frame, bf.h.frame, w * sizeof(int32_t), cudaMemcpyHostToDevice, s->stream));
 +    ZGS_CHECK(cudaMemcpyAsync(bf.d_prefill, bf.h.prefill, w * sizeof(int32_t), cudaMemcpyHostToDevice, s->stream));
 +    ZGS_CHECK(cudaMemcpyAsync(bf.d_u, bf.h.u, (size_t) w * p.ncb * sizeof(double), cudaMemcpyHostToDevice, s->stream));
@@ -4221,10 +4233,10 @@ index 0000000..b732c0a
 +void zgs_synchronize(zonos3_gpu_sampler * s) { ZGS_CHECK(cudaStreamSynchronize(s->stream)); }
 diff --git a/servers/ggml/src/zonos3-gpu-sampler.h b/servers/ggml/src/zonos3-gpu-sampler.h
 new file mode 100644
-index 0000000..4722419
+index 0000000..e46eb57
 --- /dev/null
 +++ b/servers/ggml/src/zonos3-gpu-sampler.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,74 @@
 +// GPU-resident sampler + one-step-ahead decode pipeline for zonos3-batch (CUDA builds only).
 +//
 +// Sampling on the host after every decode step leaves the GPU idle while the logits come down, the host samples
@@ -4251,6 +4263,7 @@ index 0000000..4722419
 +    int n_slots = 0, ncb = 0, W = 0;      // batch width, codebooks, id rows per column (ncb + 1 text row)
 +    int vocab = 0, codebook_size = 0, pad_id = 0, stop_id = 0, text_pad = 0;
 +    int slot_cap = 0;                      // KV rows per slot (decode mask width)
++    int n_steer = 0, hidden_size = 0;      // optional hidden-space steering sources and model hidden dim (0 = off)
 +    float logit_softcap = 0.0f;            // > 0: softcap(x) = C * tanh(x / C) applied to candidates and stop_id
 +    float temperature = 1.0f, top_p = 1.0f, min_p = 0.0f, rep_penalty = 1.0f, stop_bias = 0.0f;
 +    int top_k = 0, rep_window = 0, rep_codebooks = 0, min_frames = 0;
@@ -4262,6 +4275,7 @@ index 0000000..4722419
 +    int32_t * pos_cache = nullptr;  // [n_slots]
 +    uint16_t * mask = nullptr;      // [n_slots][slot_cap] fp16
 +    float * active = nullptr;       // [n_slots] 1 = column decodes this step
++    float * steer = nullptr;        // [n_steer][n_slots][hidden_size] fp32 (null when n_steer == 0)
 +    int32_t * frame = nullptr;      // [n_slots] index of the frame this step samples (frames generated before it)
 +    int32_t * prefill = nullptr;    // [n_slots] silence-prefill rows of the slot's audio stream
 +    double * u = nullptr;           // [n_slots][ncb] canonical uniforms in [0, 1)
@@ -4278,6 +4292,7 @@ index 0000000..4722419
 +    int width = 0;
 +    void * pos_rope = nullptr, * pos_cache = nullptr, * mask = nullptr, * active = nullptr;
 +    void * ids[32] = {};            // W id inputs, [width] int32 each
++    void * steer[32] = {};          // n_steer delta inputs, [width, hidden_size] fp32 each
 +    const void * logits = nullptr;  // raw (pre-softcap) F32 logits [width, ncb, vocab]
 +};
 +
@@ -4297,7 +4312,7 @@ index 0000000..4722419
 +void zgs_flush_slots(zonos3_gpu_sampler * s);
 +void zgs_synchronize(zonos3_gpu_sampler * s);
 diff --git a/servers/ggml/src/zonos3-graph.cpp b/servers/ggml/src/zonos3-graph.cpp
-index dd77553..f734a09 100644
+index dd77553..9e446dc 100644
 --- a/servers/ggml/src/zonos3-graph.cpp
 +++ b/servers/ggml/src/zonos3-graph.cpp
 @@ -63,7 +63,7 @@ struct gctx {
@@ -4842,7 +4857,7 @@ index dd77553..f734a09 100644
          if (slot->probe.enabled()) {
              if (!bc.features.probe_max_text) {
                  fprintf(stderr, "zonos3: alignment probe on a batch without probe support (zonos3_batch_features)\n");
-@@ -1434,16 +1671,53 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
+@@ -1434,16 +1671,70 @@ bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> &
              slot->readout = zonos3_probe_reduce(dist.data(), slot->probe.text_len);
          }
      }
@@ -4858,11 +4873,12 @@ index dd77553..f734a09 100644
 +    zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> & active,
 +    const std::function<bool(const zonos3_batch_ctx::dec_graph &, int width)> & upload) {
 +    const auto & m = *bc.model;
-+    if (!bc.steer_sources.empty() || bc.features.probe_max_text > 0 || m.accents || bc.dec_ladder.empty()) {
++    if (bc.features.probe_max_text > 0 || m.accents || bc.dec_ladder.empty()) {
 +        fprintf(stderr, "zonos3: async decode step supports only the plain decode ladder\n");
 +        return nullptr;
 +    }
 +    int extent = 0;
++    const size_t K = bc.steer_sources.size(), D = m.hp.n_embd;
      for (auto * slot : active) if (slot && slot->active && !slot->done) {
 -        const size_t bytes = (size_t) bc.av * bc.ncb * sizeof(float);
 -        const size_t offset = (size_t) slot->index * bytes;
@@ -4871,6 +4887,10 @@ index dd77553..f734a09 100644
 +        if (slot->index < 0 || slot->index >= bc.n_slots || slot->n_past < 0 ||
 +            slot->n_past >= bc.slot_cap || slot->n_past >= (int) m.hp.n_ctx_train) {
 +            fprintf(stderr, "zonos3: invalid active decode slot\n"); return nullptr;
++        }
++        if (!slot->steer.empty() && slot->steer.size() != K * D) {
++            fprintf(stderr, "zonos3: slot steering delta must hold %d sources x %d values\n", (int) K, (int) D);
++            return nullptr;
 +        }
 +        extent = std::max(extent, slot->index + 1);
 +    }
@@ -4891,6 +4911,18 @@ index dd77553..f734a09 100644
 +        bc.h_pos_cache[c] = c * (S + 1) + slot->n_past;
 +        uint16_t * mask = bc.h_mask.data() + (size_t) c * S;
 +        std::fill(mask, mask + slot->n_past + 1, zero);
++    }
++    if (K) {
++        const size_t N = (size_t) bc.n_slots;
++        for (size_t j = 0; j < K; ++j) {
++            memset(bc.h_steer.data() + j * N * D, 0, (size_t) width * D * sizeof(float));
++        }
++        for (auto * slot : active) if (slot && slot->active && !slot->done && !slot->steer.empty()) {
++            for (size_t j = 0; j < K; ++j) {
++                memcpy(bc.h_steer.data() + (j * N + (size_t) slot->index) * D,
++                       slot->steer.data() + j * D, D * sizeof(float));
++            }
++        }
 +    }
 +    if (!upload(*dg, width)) return nullptr;
 +    if (ggml_backend_graph_compute_async(m.backend, dg->gf) != GGML_STATUS_SUCCESS) {
@@ -4917,7 +4949,7 @@ index 21a6d77..1300856 100644
      // M3 with ggml v0.27 decode-bench: 1/2/4 -> 78/97/90 frames/s at 1 slot, 487/499/616 at 8.
      if (use_gpu) setenv("GGML_METAL_NCB", "4", 0);
 diff --git a/servers/ggml/src/zonos3.h b/servers/ggml/src/zonos3.h
-index 3466a06..f373c58 100644
+index 3466a06..ac11685 100644
 --- a/servers/ggml/src/zonos3.h
 +++ b/servers/ggml/src/zonos3.h
 @@ -202,6 +202,7 @@ bool zonos3_locate_text_span(const zonos3_model & model, const int32_t * ids, in
@@ -4936,7 +4968,7 @@ index 3466a06..f373c58 100644
      std::vector<int> steer_sources;   // Full AttnRes bank indices that accept a hidden delta (ascending)
      std::vector<float> h_steer;       // [sources][n_slots][n_embd] staging for the delta inputs
      zonos3_batch_features features;
-@@ -274,7 +276,40 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
+@@ -274,7 +276,41 @@ bool zonos3_batch_slot_extend(zonos3_batch_ctx & bc, int slot, const float * ids
  bool zonos3_batch_pair_prefill(zonos3_batch_ctx & bc, int slot_a, const float * ids_a, int n_a, const zonos3_conditioning & cond_a,
                                 float * out_logits_a, int slot_b, const float * ids_b, int n_b,
                                 const zonos3_conditioning & cond_b, float * out_logits_b);
@@ -4967,9 +4999,10 @@ index 3466a06..f373c58 100644
 +bool zonos3_batch_multi_extend(zonos3_batch_ctx & bc, const std::vector<zonos3_extend_item> & items);
 +
  bool zonos3_batch_step(zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> & active);
-+// Asynchronous decode step on the plain graph ladder (no probe / accent / steering): fills bc.h_pos_rope,
-+// bc.h_pos_cache, bc.h_mask and bc.h_active for the chosen graph, calls `upload(graph, width)` (which must enqueue the
-+// input and id uploads on the backend stream), launches the graph without waiting for it and advances n_past.
++// Asynchronous decode step on the plain graph ladder (no probe / accent; supports hidden-space steering): fills
++// bc.h_pos_rope, bc.h_pos_cache, bc.h_mask, bc.h_active (and bc.h_steer when steer_sources is non-empty) for the
++// chosen graph, calls `upload(graph, width)` (which must enqueue the input, steering, and id uploads on the backend
++// stream), launches the graph without waiting for it and advances n_past.
 +// Slots' next_ids are not read: the caller supplies the ids on the device. Returns the graph, or nullptr on error.
 +const zonos3_batch_ctx::dec_graph * zonos3_batch_step_enqueue(
 +    zonos3_batch_ctx & bc, const std::vector<zonos3_slot *> & active,

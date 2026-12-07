@@ -75,3 +75,61 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+
+  release-binary:
+    needs: [build-and-push]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package standalone linux-x86_64 release tarball
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          REPO_LOWER: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          IMAGE_REPO="$(echo "${REPO_LOWER}" | tr '[:upper:]' '[:lower:]')"
+          VERSION="${TAG#v}"
+          IMAGE="ghcr.io/${IMAGE_REPO}:${VERSION}"
+          docker pull "${IMAGE}"
+          CID="$(docker create "${IMAGE}")"
+          trap 'docker rm -f "${CID}" >/dev/null 2>&1 || true' EXIT
+
+          STAGE="zonos3-batch-linux-x86_64"
+          mkdir -p "${STAGE}/bin" "${STAGE}/lib" "${STAGE}/models" "${STAGE}/licenses"
+          docker cp "${CID}:/usr/local/bin/zonos3-batch" "${STAGE}/bin/zonos3-batch"
+          docker cp "${CID}:/usr/local/lib/cuda/." "${STAGE}/lib/"
+          docker cp "${CID}:/models/gguf/steer.gguf" "${STAGE}/models/steer.gguf"
+          docker cp "${CID}:/models/gguf/voices" "${STAGE}/models/voices"
+          docker cp "${CID}:/usr/share/licenses/zonos3-batch/." "${STAGE}/licenses/"
+
+          cat > "${STAGE}/zonos3-batch" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          export LD_LIBRARY_PATH="${DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+          export ZONOS3_VOICES="${ZONOS3_VOICES:-${DIR}/models/voices}"
+          export ZONOS3_STEER="${ZONOS3_STEER:-${DIR}/models/steer.gguf}"
+          exec "${DIR}/bin/zonos3-batch" "$@"
+          EOF
+          chmod +x "${STAGE}/zonos3-batch" "${STAGE}/bin/zonos3-batch"
+
+          tar -czf "${STAGE}.tar.gz" "${STAGE}"
+          sha256sum "${STAGE}.tar.gz" > SHA256SUMS.txt
+          ls -lh "${STAGE}.tar.gz" SHA256SUMS.txt
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "${TAG}" zonos3-batch-linux-x86_64.tar.gz SHA256SUMS.txt --clobber

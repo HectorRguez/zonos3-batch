@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 __all__ = ['Engine']
@@ -31,9 +31,12 @@ class Engine:
     """One narrator voice and its settings; each `run` starts the binary on a list of requests.
 
     `voice` is a name from `<voices_dir>/voices.json` or a `.codes.npy` file (then `language` is required).
-    `model`, `zac` and `voices_dir` default to the binary's $ZONOS3_MODEL, $ZONOS3_ZAC and $ZONOS3_VOICES.
-    `gain_db` masters every passage (default: the voice's calibrated gain, if it has one); the sampling
-    settings default to the model's.
+    `model`, `zac`, `steer` and `voices_dir` default to the binary's $ZONOS3_MODEL, $ZONOS3_ZAC,
+    $ZONOS3_STEER and $ZONOS3_VOICES. `controls` sets default hidden-space steering directions for every
+    passage (e.g. `{'expressive.expressive': 3.0, 'delivery.conversational': 2.0}`); individual requests
+    in `run(...)` may also pass `'controls'`, `'control_spans'`, `'steer_hold'`, `'steer_onset_seconds'`
+    and `'steer_ramp_seconds'`. `gain_db` masters every passage (default: the voice's calibrated gain, if
+    it has one); the sampling settings default to the model's.
     """
 
     def __init__(
@@ -44,7 +47,14 @@ class Engine:
         binary: str | None = None,
         model: str | None = None,
         zac: str | None = None,
+        steer: str | None = None,
         voices_dir: str | None = None,
+        controls: Mapping[str, float] | str | None = None,
+        steer_hold: float | None = None,
+        steer_onset_seconds: float | None = None,
+        steer_ramp_seconds: float | None = None,
+        speaking_rate: float | None = None,
+        condition_buckets: Mapping[str, int] | Sequence[int] | str | None = None,
         temperature: float | None = None,
         top_k: int | None = None,
         top_p: float | None = None,
@@ -56,12 +66,33 @@ class Engine:
         vocoder_streams: int | None = None,
     ):
         self.binary = binary or os.environ.get('ZONOS3_BATCH_BIN') or 'zonos3-batch'
+        controls_arg: str | None
+        if controls is None or isinstance(controls, str):
+            controls_arg = controls
+        else:
+            controls_arg = json.dumps(dict(controls), separators=(',', ':'))
+
+        buckets_arg: str | None
+        if condition_buckets is None or isinstance(condition_buckets, str):
+            buckets_arg = condition_buckets
+        elif isinstance(condition_buckets, Mapping):
+            buckets_arg = json.dumps(dict(condition_buckets), separators=(',', ':'))
+        else:
+            buckets_arg = ','.join(str(b) for b in condition_buckets)
+
         options = {
             '--voice': voice,
             '--language': language,
             '--model': model,
             '--zac': zac,
+            '--steer': steer,
             '--voices-dir': voices_dir,
+            '--controls': controls_arg,
+            '--steer-hold': steer_hold,
+            '--steer-onset-seconds': steer_onset_seconds,
+            '--steer-ramp-seconds': steer_ramp_seconds,
+            '--speaking-rate': speaking_rate,
+            '--condition-buckets': buckets_arg,
             '--temperature': temperature,
             '--top-k': top_k,
             '--top-p': top_p,
@@ -86,7 +117,7 @@ class Engine:
         should_stop: Callable[[], bool] | None = None,
         poll_s: float = 3.0,
     ) -> dict:
-        """Synthesize `requests` ({'id', 'input', 'seed'?} dicts) into `<out_dir>/<id>.wav`.
+        """Synthesize `requests` ({'id', 'input', 'seed'?, 'controls'?, 'steer_hold'?, ...} dicts) into `<out_dir>/<id>.wav`.
 
         `on_result` gets each result line as its WAV is written. `should_stop` is polled every `poll_s`;
         once it returns true the binary finishes the passages in flight and the run returns with

@@ -8,5 +8,105 @@
     "codes": "English/Savannah_en-American_F_1.codes.npy",
     "language": "en_us",
     "gain_db": 12.8
+  },
+  "cillian": {
+    "codes": "English/Cillian_en-Irish_M_1.codes.npy",
+    "language": "en_gb"
+  },
+  "imogen": {
+    "codes": "English/Imogen_en-British_F_1.codes.npy",
+    "language": "en_gb"
+  },
+  "jett": {
+    "codes": "English/Jett_en-energetic_M_1.codes.npy",
+    "language": "en_us"
+  },
+  "morgana": {
+    "codes": "English/Morgana_en-witch_F_1.codes.npy",
+    "language": "en_us"
+  },
+  "sakura": {
+    "codes": "English/Sakura_en-anime_F_1.codes.npy",
+    "language": "en_us"
+  },
+  "thaddeus": {
+    "codes": "English/Thaddeus_en-announcervoice_M_1.codes.npy",
+    "language": "en_us"
+  },
+  "willow": {
+    "codes": "English/Willow_en-asrm_F_1.codes.npy",
+    "language": "en_us"
+  },
+  "wyatt": {
+    "codes": "English/Wyatt_en-American_M_1.codes.npy",
+    "language": "en_us"
+  },
+  "gaspard": {
+    "codes": "French/Gaspard_fr_M_1.codes.npy",
+    "language": "fr_fr"
+  },
+  "liesel": {
+    "codes": "German/Liesel_de_F_1.codes.npy",
+    "language": "de"
+  },
+  "wolfgang": {
+    "codes": "German/Wolfgang_de_M_1.codes.npy",
+    "language": "de"
+  },
+  "ananya": {
+    "codes": "Hindi/Ananya_hi_F_1.codes.npy",
+    "language": "hi"
+  },
+  "arjun": {
+    "codes": "Hindi/Arjun_hi_M_1.codes.npy",
+    "language": "hi"
+  },
+  "ginevra": {
+    "codes": "Italian/Ginevra_it_F_1.codes.npy",
+    "language": "it"
+  },
+  "lorenzo": {
+    "codes": "Italian/Lorenzo_it_M_1.codes.npy",
+    "language": "it"
+  },
+  "minjun": {
+    "codes": "Korean/Minjun_ko_M_1.codes.npy",
+    "language": "ko"
+  },
+  "seoyeon": {
+    "codes": "Korean/Seoyeon_ko_F_1.codes.npy",
+    "language": "ko"
+  },
+  "haoran": {
+    "codes": "Mandarin Chinese/Haoran_zh-energetic_M_1.codes.npy",
+    "language": "cmn"
+  },
+  "meilin": {
+    "codes": "Mandarin Chinese/Meilin_zh-energetic_F_1.codes.npy",
+    "language": "cmn"
+  },
+  "leonor": {
+    "codes": "Portuguese/Leonor_pt_F_1.codes.npy",
+    "language": "pt_br"
+  },
+  "thiago": {
+    "codes": "Portuguese/Thiago_pt_M_1.codes.npy",
+    "language": "pt_br"
+  },
+  "rodrigo": {
+    "codes": "Spanish/Rodrigo_es_M_1.codes.npy",
+    "language": "es"
+  },
+  "ximena": {
+    "codes": "Spanish/Ximena_es_F_1.codes.npy",
+    "language": "es"
+  },
+  "chaitanya": {
+    "codes": "Telugu/Chaitanya_te_M_1.codes.npy",
+    "language": "te"
+  },
+  "sravya": {
+    "codes": "Telugu/Sravya_te_F_1.codes.npy",
+    "language": "te"
   }
 }

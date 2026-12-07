@@ -2,8 +2,9 @@
 //
 //   zonos3-batch --voice rupert --out-dir out/ requests.jsonl
 //
-// Every line of requests.jsonl is one passage, {"id": "...", "input": "...", "seed": 123} (seed optional), the
-// `input` and `seed` fields of sglang-omni's /v1/audio/speech. The voice and the sampling settings are per process.
+// Every line of requests.jsonl is one passage, {"id": "...", "input": "...", "seed": 123, "controls": {...}}
+// (seed, controls, control_spans, control_span_rate, steer_hold, steer_onset_seconds, steer_ramp_seconds optional).
+// The voice, sampling settings, and condition buckets are per process.
 // Each passage is written to <out-dir>/<id>.wav (44.1 kHz mono PCM16) as soon as it is decoded, and a result line
 // {"id", "path", "audio_s", "samples", "sha256"} is printed on stdout; a last {"done": true, ...} line carries the
 // run's statistics. Passages are admitted in file order, so the caller controls which finish first. SIGTERM/SIGINT
@@ -14,6 +15,7 @@
 //   - Tight dynamic KV slot_cap instead of the server's fixed 6144
 //   - Continuous batching: finished slots are refilled with one batched multi-slot prefill
 //   - GPU top-k + GPU sampler with one-step-ahead decode: step t+1 is launched before step t's tokens reach the host
+//   - Optional per-passage hidden-space steering (steer.gguf) with steer-then-hold on generated frames only
 //   - Persistent ZAC lanes (one CUDA stream each) decode finished passages next to the backbone
 //   - Optional in-process mastering (60 Hz highpass -> static gain -> true-peak lookahead limiter)
 #include "compat.h"
@@ -25,6 +27,7 @@
 #include "zac.h"
 #include "zonos3-generation.h"
 #include "zonos3-sampler.h"
+#include "zonos3-steer.h"
 #include "zonos3.h"
 #ifndef ZONOS3_GPU_SAMPLER
 #error "zonos3-batch needs a CUDA build (GGML_CUDA=ON)"
@@ -48,6 +51,8 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
+#include <optional>
 #include <random>
 #include <memory>
 #include <mutex>
@@ -262,6 +267,15 @@ struct PassageJob {
     int best_eos_frame = -1;
     std::vector<int32_t> best_codes;
 
+    std::map<std::string, double> controls;
+    std::vector<zonos3_control_span> control_spans;
+    double control_span_rate = 0.0;
+    double steer_hold = NAN;
+    double steer_onset_seconds = NAN;
+    double steer_ramp_seconds = NAN;
+    zonos3_steering steering;
+    double duration_factor = 1.0;
+
     zonos3_prompt prompt;
     std::vector<float> idf; // [n_rows * W]
 };
@@ -289,6 +303,14 @@ double elapsed_s(steady_clock::time_point t0) {
     return std::chrono::duration<double>(steady_clock::now() - t0).count();
 }
 
+size_t utf8_codepoints(const std::string & s) {
+    size_t cp = 0;
+    for (unsigned char c : s) {
+        if ((c & 0xC0) != 0x80) ++cp;
+    }
+    return cp;
+}
+
 size_t utf8_trimmed_chars(const std::string & s) {
     size_t start = 0, end = s.size();
     while (start < end && (unsigned char) s[start] <= 0x20) ++start;
@@ -300,12 +322,103 @@ size_t utf8_trimmed_chars(const std::string & s) {
     return cp;
 }
 
-bool duration_plausible(double seconds, size_t spoken_chars) {
+bool duration_plausible(double seconds, size_t spoken_chars, double duration_factor = 1.0) {
     if (seconds <= 0.0) return false;
     if (spoken_chars >= 25) {
-        const double min_s = std::max(0.35, (double) spoken_chars / 48.0);
-        const double max_s = std::max(16.0, (double) spoken_chars / 2.5);
+        const double df = std::clamp(std::isfinite(duration_factor) ? duration_factor : 1.0, 0.25, 4.0);
+        const double min_s = std::max(0.35, (double) spoken_chars / 48.0 * std::min(1.0, df));
+        const double max_s = std::max(16.0, (double) spoken_chars / 2.5 * std::max(1.0, df));
         if (seconds < min_s || seconds > max_s) return false;
+    }
+    return true;
+}
+
+bool parse_finite_double(const char * s, double & out) {
+    if (!s || !*s) return false;
+    char * end = nullptr;
+    const double v = strtod(s, &end);
+    if (end == s || *end != '\0' || !std::isfinite(v)) return false;
+    out = v;
+    return true;
+}
+
+// Parse a controls map from either a JSON object ('{"expressive.expressive": 3.0}') or comma-separated ID=DOSE pairs.
+bool parse_controls_spec(const std::string & spec, std::map<std::string, double> & out, std::string & err) {
+    const size_t first = spec.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return true;
+    if (spec[first] == '{') {
+        const json obj = json::parse(spec, nullptr, false);
+        if (!obj.is_object()) {
+            err = "controls JSON must be an object mapping direction ids to numbers";
+            return false;
+        }
+        for (auto it = obj.begin(); it != obj.end(); ++it) {
+            if (!it.value().is_number() || !std::isfinite(it.value().get<double>())) {
+                err = "control '" + it.key() + "' must be a finite number";
+                return false;
+            }
+            out[it.key()] = it.value().get<double>();
+        }
+        return true;
+    }
+    size_t pos = 0;
+    while (pos < spec.size()) {
+        const size_t comma = spec.find(',', pos);
+        const std::string item = spec.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        const size_t eq = item.rfind('=');
+        double dose = 0.0;
+        if (eq == std::string::npos || eq == 0 || !parse_finite_double(item.c_str() + eq + 1, dose)) {
+            err = "expected ID=DOSE (or JSON object), got '" + item + "'";
+            return false;
+        }
+        out[item.substr(0, eq)] = dose;
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return true;
+}
+
+// Parse condition buckets from either a JSON object ('{"speaking_rate": 18}') or comma-separated integers ('10,10,18';
+// empty or -1 leaves that condition unchanged/unknown).
+bool parse_condition_buckets_spec(const std::string & spec, std::map<std::string, int32_t> & by_name,
+                                  std::vector<int32_t> & by_pos, std::string & err) {
+    by_name.clear();
+    by_pos.clear();
+    const size_t first = spec.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return true;
+    if (spec[first] == '{') {
+        const json obj = json::parse(spec, nullptr, false);
+        if (!obj.is_object()) {
+            err = "condition_buckets JSON must be an object";
+            return false;
+        }
+        for (auto it = obj.begin(); it != obj.end(); ++it) {
+            if (it.value().is_null()) continue;
+            if (!it.value().is_number_integer()) {
+                err = "condition_buckets[" + it.key() + "] must be an integer";
+                return false;
+            }
+            by_name[it.key()] = it.value().get<int32_t>();
+        }
+        return true;
+    }
+    size_t pos = 0;
+    while (pos <= spec.size()) {
+        const size_t comma = spec.find(',', pos);
+        const std::string tok = spec.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        if (tok.empty()) {
+            by_pos.push_back(-1);
+        } else {
+            char * end = nullptr;
+            const long v = strtol(tok.c_str(), &end, 10);
+            if (*end != '\0' || v < -1 || v > 1024) {
+                err = "invalid condition bucket '" + tok + "'";
+                return false;
+            }
+            by_pos.push_back((int32_t) v);
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
     }
     return true;
 }
@@ -457,14 +570,24 @@ void usage(const char * a0) {
     fprintf(stderr,
             "usage: %s --voice <name|file.codes.npy> --out-dir <dir> [options] <requests.jsonl>\n"
             "\n"
-            "  requests.jsonl        one passage per line: {\"id\": \"0001\", \"input\": \"Text.\", \"seed\": 123}\n"
+            "  requests.jsonl        one passage per line: {\"id\": \"0001\", \"input\": \"Text.\", \"seed\": 123,\n"
+            "                        \"controls\": {\"expressive.expressive\": 3.0}, \"steer_hold\": 0.35}\n"
             "  --voice NAME|FILE     narrator: a name from <voices-dir>/voices.json or a .codes.npy file\n"
-            "  --language CODE       text language (es, en_us, en_gb); required with a .codes.npy voice\n"
+            "  --language CODE       text language (en_us, en_gb, es, ...); required with a .codes.npy voice\n"
             "  --out-dir DIR         where <id>.wav files are written\n"
             "\n"
             "  --model FILE          backbone GGUF            (default: $ZONOS3_MODEL)\n"
             "  --zac FILE            ZAC decoder GGUF         (default: $ZONOS3_ZAC)\n"
+            "  --steer FILE          steering bundle GGUF     (default: $ZONOS3_STEER)\n"
             "  --voices-dir DIR      voice registry directory (default: $ZONOS3_VOICES)\n"
+            "\n"
+            "  --controls SPEC       default hidden-space controls for every passage (JSON object or ID=DOSE,...)\n"
+            "  --control ID=DOSE     add one default hidden-space control (repeatable)\n"
+            "  --steer-hold F        steer-then-hold fraction in [0, 1] (default: bundle steer_release; 1 = constant)\n"
+            "  --steer-onset-seconds F  full-dose onset before ramping to steer-hold (default: bundle steer_release)\n"
+            "  --steer-ramp-seconds F   linear ramp duration to steer-hold (default: bundle steer_release)\n"
+            "  --speaking-rate F     condition speaking rate in UTF-8 bytes/s (bucketed by the model)\n"
+            "  --condition-buckets SPEC  explicit condition buckets: 'a,b,c' (-1/empty = unknown) or JSON object\n"
             "\n"
             "  --temperature F --top-k N --top-p F --repetition-penalty F   sampling (model defaults)\n"
             "  --max-new-tokens N    frame budget per passage, 15 frames per second of audio (default: 1000)\n"
@@ -508,8 +631,13 @@ int main(int argc, char ** argv) {
     const auto t_program0 = steady_clock::now();
 
     std::string model_path = env_or_empty("ZONOS3_MODEL"), zac_path = env_or_empty("ZONOS3_ZAC");
+    std::string steer_path = env_or_empty("ZONOS3_STEER");
     std::string voices_dir = env_or_empty("ZONOS3_VOICES");
-    std::string requests_path, out_dir, voice_arg, lang_arg;
+    std::string requests_path, out_dir, voice_arg, lang_arg, cond_buckets_arg;
+    bool explicit_steer_flag = false;
+    std::map<std::string, double> cli_controls;
+    double cli_steer_hold = NAN, cli_steer_onset = NAN, cli_steer_ramp = NAN;
+    double cli_speaking_rate = NAN;
     int batch_size = 256;
     int vocoder_streams = 2;
     int max_frames = 1000;
@@ -529,7 +657,40 @@ int main(int argc, char ** argv) {
         else if (a == "--out-dir" && has_val) out_dir = next_val(i);
         else if (a == "--model" && has_val) model_path = next_val(i);
         else if (a == "--zac" && has_val) zac_path = next_val(i);
+        else if (a == "--steer" && has_val) { steer_path = next_val(i); explicit_steer_flag = true; }
         else if (a == "--voices-dir" && has_val) voices_dir = next_val(i);
+        else if ((a == "--controls" || a == "--control") && has_val) {
+            std::string perr;
+            if (!parse_controls_spec(next_val(i), cli_controls, perr)) {
+                fprintf(stderr, "zonos3-batch: %s: %s\n", a.c_str(), perr.c_str());
+                return 1;
+            }
+        }
+        else if (a == "--steer-hold" && has_val) {
+            if (!parse_finite_double(next_val(i), cli_steer_hold)) {
+                fprintf(stderr, "zonos3-batch: --steer-hold must be a finite number\n");
+                return 1;
+            }
+        }
+        else if ((a == "--steer-onset-seconds" || a == "--steer-onset") && has_val) {
+            if (!parse_finite_double(next_val(i), cli_steer_onset)) {
+                fprintf(stderr, "zonos3-batch: %s must be a finite number\n", a.c_str());
+                return 1;
+            }
+        }
+        else if ((a == "--steer-ramp-seconds" || a == "--steer-ramp") && has_val) {
+            if (!parse_finite_double(next_val(i), cli_steer_ramp)) {
+                fprintf(stderr, "zonos3-batch: %s must be a finite number\n", a.c_str());
+                return 1;
+            }
+        }
+        else if (a == "--speaking-rate" && has_val) {
+            if (!parse_finite_double(next_val(i), cli_speaking_rate)) {
+                fprintf(stderr, "zonos3-batch: --speaking-rate must be a finite number\n");
+                return 1;
+            }
+        }
+        else if (a == "--condition-buckets" && has_val) cond_buckets_arg = next_val(i);
         else if (a == "--temperature" && has_val) base_sp.temperature = (float) atof(next_val(i));
         else if (a == "--top-k" && has_val) base_sp.top_k = atoi(next_val(i));
         else if (a == "--top-p" && has_val) base_sp.top_p = (float) atof(next_val(i));
@@ -556,6 +717,15 @@ int main(int argc, char ** argv) {
         base_sp.rep_penalty < 1.0f) {
         fprintf(stderr, "zonos3-batch: need --temperature > 0, --top-k >= 1, 0 < --top-p <= 1, --repetition-penalty >= 1\n");
         return 1;
+    }
+    std::map<std::string, int32_t> cond_buckets_by_name;
+    std::vector<int32_t> cond_buckets_by_pos;
+    if (!cond_buckets_arg.empty()) {
+        std::string cerr;
+        if (!parse_condition_buckets_spec(cond_buckets_arg, cond_buckets_by_name, cond_buckets_by_pos, cerr)) {
+            fprintf(stderr, "zonos3-batch: --condition-buckets: %s\n", cerr.c_str());
+            return 1;
+        }
     }
 
     // 1. Resolve the voice: a .codes.npy file, or a name in <voices-dir>/voices.json
@@ -590,8 +760,9 @@ int main(int argc, char ** argv) {
         }
     }
 
-    // 2. Read the requests: one {"id", "input", "seed"?} object per line
+    // 2. Read the requests: one {"id", "input", "seed"?, "controls"?, ...} object per line
     std::vector<PassageJob> jobs;
+    bool any_steer_requested = false;
     {
         std::ifstream f(requests_path);
         if (!f) {
@@ -609,27 +780,93 @@ int main(int argc, char ** argv) {
                 err = "\"id\" must be a file-name-safe string ([A-Za-z0-9._-], not starting with '.')";
             else if (!item.contains("input") || !item["input"].is_string() || utf8_trimmed_chars(item["input"].get<std::string>()) == 0)
                 err = "\"input\" must be a non-empty string";
-            else if (item.contains("seed") && !item["seed"].is_number_integer()) err = "\"seed\" must be an integer";
+            else if (item.contains("seed") && !item["seed"].is_null() && !item["seed"].is_number_integer())
+                err = "\"seed\" must be an integer";
             else if (!seen.insert(item["id"].get<std::string>()).second) err = "duplicate id";
             else {
                 for (const auto & [key, _] : item.items()) {
-                    if (key != "id" && key != "input" && key != "seed") {
+                    if (key != "id" && key != "input" && key != "seed" &&
+                        key != "controls" && key != "control_spans" && key != "control_span_rate" &&
+                        key != "steer_hold" && key != "steer_onset_seconds" && key != "steer_ramp_seconds") {
                         err = "unknown field \"" + key + "\" (voice and sampling are set per process with flags)";
                         break;
                     }
                 }
             }
+            auto opt_finite = [&](const char * field, double & dst) -> bool {
+                if (!item.contains(field) || item[field].is_null()) return true;
+                if (!item[field].is_number() || !std::isfinite(item[field].get<double>())) {
+                    err = std::string("\"") + field + "\" must be a finite number";
+                    return false;
+                }
+                dst = item[field].get<double>();
+                return true;
+            };
+            PassageJob j;
+            j.controls = cli_controls;
+            j.steer_hold = cli_steer_hold;
+            j.steer_onset_seconds = cli_steer_onset;
+            j.steer_ramp_seconds = cli_steer_ramp;
+            if (err.empty() && item.contains("controls") && !item["controls"].is_null()) {
+                if (!item["controls"].is_object()) {
+                    err = "\"controls\" must be an object mapping direction ids to numbers";
+                } else {
+                    for (auto it = item["controls"].begin(); it != item["controls"].end(); ++it) {
+                        if (!it.value().is_number() || !std::isfinite(it.value().get<double>())) {
+                            err = "\"controls." + it.key() + "\" must be a finite number";
+                            break;
+                        }
+                        j.controls[it.key()] = it.value().get<double>();
+                    }
+                }
+            }
+            if (err.empty() && item.contains("control_spans") && !item["control_spans"].is_null()) {
+                if (!item["control_spans"].is_array()) {
+                    err = "\"control_spans\" must be an array";
+                } else {
+                    for (const json & spj : item["control_spans"]) {
+                        if (!spj.is_object() || !spj.contains("start") || !spj["start"].is_number_integer() ||
+                            !spj.contains("end") || !spj["end"].is_number_integer() ||
+                            !spj.contains("controls") || !spj["controls"].is_object()) {
+                            err = "each control_spans entry needs integer \"start\", \"end\" and object \"controls\"";
+                            break;
+                        }
+                        zonos3_control_span sp;
+                        sp.start = spj["start"].get<int>();
+                        sp.end = spj["end"].get<int>();
+                        for (auto it = spj["controls"].begin(); it != spj["controls"].end(); ++it) {
+                            if (!it.value().is_number() || !std::isfinite(it.value().get<double>())) {
+                                err = "control_spans control '" + it.key() + "' must be a finite number";
+                                break;
+                            }
+                            sp.controls[it.key()] = it.value().get<double>();
+                        }
+                        if (!err.empty()) break;
+                        j.control_spans.push_back(std::move(sp));
+                    }
+                }
+            }
+            if (err.empty() && item.contains("control_span_rate") && !item["control_span_rate"].is_null()) {
+                if (opt_finite("control_span_rate", j.control_span_rate) && !(j.control_span_rate > 0.0)) {
+                    err = "\"control_span_rate\" must be positive";
+                }
+            }
+            if (err.empty()) opt_finite("steer_hold", j.steer_hold);
+            if (err.empty()) opt_finite("steer_onset_seconds", j.steer_onset_seconds);
+            if (err.empty()) opt_finite("steer_ramp_seconds", j.steer_ramp_seconds);
             if (!err.empty()) {
                 fprintf(stderr, "zonos3-batch: %s line %d: %s\n", requests_path.c_str(), lineno, err.c_str());
                 return 1;
             }
-            PassageJob j;
             j.id = item["id"].get<std::string>();
             j.raw_text = item["input"].get<std::string>();
-            j.base_seed = item.contains("seed")
+            j.base_seed = (item.contains("seed") && !item["seed"].is_null())
                 ? (uint32_t) (((item["seed"].get<int64_t>() % 2147483647) + 2147483647) % 2147483647) : id_seed(j.id);
             j.out_path = (fs::path(out_dir) / (j.id + ".wav")).string();
             j.trimmed_chars = utf8_trimmed_chars(j.raw_text);
+            for (const auto & [_, v] : j.controls) if (v != 0.0) any_steer_requested = true;
+            if (!j.control_spans.empty()) any_steer_requested = true;
+            if (!std::isnan(j.steer_hold) && j.steer_hold < 1.0) any_steer_requested = true;
             jobs.push_back(std::move(j));
         }
     }
@@ -691,11 +928,62 @@ int main(int argc, char ** argv) {
         return 1;
     }
 
-    // 4. Build prompts for all jobs and determine the exact dynamic slot_cap
+    // 4. Resolve optional steering bundle, process-level condition buckets, and prompts
     const auto t_init0 = steady_clock::now();
     const int ncb = (int) model.hp.n_codebooks;
     const int av = (int) model.hp.audio_vocab;
     const int W = ncb + 1;
+
+    zonos3_steer_bundle steer_bundle;
+    bool steer_loaded = false;
+    bool any_hidden_steer = false;
+    if (any_steer_requested && steer_path.empty()) {
+        fprintf(stderr, "zonos3-batch: controls or steer_hold < 1 require --steer <steer.gguf> or $ZONOS3_STEER\n");
+        zac_free(zac_main);
+        zonos3_model_free(model);
+        return 1;
+    }
+    if (!steer_path.empty() && (any_steer_requested || explicit_steer_flag)) {
+        std::string serr;
+        if (!zonos3_steer_load(steer_bundle, steer_path.c_str(), model, serr)) {
+            fprintf(stderr, "zonos3-batch: %s\n", serr.c_str());
+            zac_free(zac_main);
+            zonos3_model_free(model);
+            return 1;
+        }
+        steer_loaded = true;
+    }
+    for (auto & j : jobs) {
+        const bool has_controls = std::any_of(j.controls.begin(), j.controls.end(),
+                                              [](const auto & kv) { return kv.second != 0.0; }) ||
+                                  !j.control_spans.empty();
+        const bool has_release_override = (!std::isnan(j.steer_hold) && j.steer_hold != 1.0) ||
+                                          !std::isnan(j.steer_onset_seconds) || !std::isnan(j.steer_ramp_seconds);
+        if (!has_controls && !has_release_override) continue;
+        std::string serr;
+        std::optional<zonos3_steer_release_frames> rel;
+        if (!zonos3_steer_request_release(steer_loaded ? &steer_bundle : nullptr, j.steer_hold, j.steer_onset_seconds,
+                                          j.steer_ramp_seconds, ZONOS3_FRAME_RATE, rel, serr)) {
+            fprintf(stderr, "zonos3-batch: '%s': %s\n", j.id.c_str(), serr.c_str());
+            zac_free(zac_main);
+            zonos3_model_free(model);
+            return 1;
+        }
+        if (has_controls) {
+            if (!zonos3_steer_resolve(steer_bundle, j.controls, j.control_spans, (int) utf8_codepoints(j.raw_text),
+                                      j.control_span_rate, /*speaker_embedding=*/nullptr, j.steering, serr,
+                                      rel ? &*rel : nullptr)) {
+                fprintf(stderr, "zonos3-batch: '%s': %s\n", j.id.c_str(), serr.c_str());
+                zac_free(zac_main);
+                zonos3_model_free(model);
+                return 1;
+            }
+            if (j.steering.hidden_active()) {
+                any_hidden_steer = true;
+                j.duration_factor = zonos3_steer_duration_factor(steer_bundle, j.controls);
+            }
+        }
+    }
 
     zonos3_prompt_options opt;
     if (!ref_codes.empty()) {
@@ -703,6 +991,54 @@ int main(int argc, char ** argv) {
         opt.reference_frames = (int) (ref_codes.size() / (size_t) ncb);
     }
     opt.silence_prefill_frames = zonos3_generation().silence_prefill_default_frames;
+    if (!std::isnan(cli_speaking_rate) || !cond_buckets_arg.empty()) {
+        if (model.hp.n_cond == 0) {
+            fprintf(stderr, "zonos3-batch: model has no condition rows\n");
+            zac_free(zac_main);
+            zonos3_model_free(model);
+            return 1;
+        }
+        opt.condition_buckets.assign(model.hp.cond_bucket_counts.begin(), model.hp.cond_bucket_counts.end());
+        if (!std::isnan(cli_speaking_rate)) {
+            const int idx = zonos3_condition_index(model, "speaking_rate");
+            if (idx < 0 || idx >= (int) model.hp.cond_edges.size() || model.hp.cond_edges[idx].empty()) {
+                fprintf(stderr, "zonos3-batch: model has no speaking_rate condition edges\n");
+                zac_free(zac_main);
+                zonos3_model_free(model);
+                return 1;
+            }
+            const int b = zonos3_condition_bucket(model, idx, cli_speaking_rate);
+            if (b < 0) {
+                fprintf(stderr, "zonos3-batch: invalid --speaking-rate\n");
+                zac_free(zac_main);
+                zonos3_model_free(model);
+                return 1;
+            }
+            opt.condition_buckets[idx] = b;
+        }
+        if (!cond_buckets_by_pos.empty()) {
+            if (cond_buckets_by_pos.size() != model.hp.n_cond) {
+                fprintf(stderr, "zonos3-batch: --condition-buckets expected %u entries\n", model.hp.n_cond);
+                zac_free(zac_main);
+                zonos3_model_free(model);
+                return 1;
+            }
+            for (size_t k = 0; k < cond_buckets_by_pos.size(); ++k) {
+                if (cond_buckets_by_pos[k] >= 0) opt.condition_buckets[k] = cond_buckets_by_pos[k];
+            }
+        }
+        for (const auto & [name, b] : cond_buckets_by_name) {
+            const int idx = zonos3_condition_index(model, name);
+            if (idx < 0) {
+                fprintf(stderr, "zonos3-batch: unknown condition name '%s'\n", name.c_str());
+                zac_free(zac_main);
+                zonos3_model_free(model);
+                return 1;
+            }
+            if (b >= 0) opt.condition_buckets[idx] = b;
+        }
+    }
+
     int max_prompt_rows = 0;
     for (auto & j : jobs) {
         std::string err;
@@ -721,7 +1057,8 @@ int main(int argc, char ** argv) {
     zonos3_batch_features bfeat;
     bfeat.gpu_sampler = true;
     zonos3_batch_ctx bc;
-    if (!zonos3_batch_init(bc, model, B, needed_cap, {}, bfeat)) {
+    const std::vector<int> active_steer_sources = any_hidden_steer ? steer_bundle.sources : std::vector<int>{};
+    if (!zonos3_batch_init(bc, model, B, needed_cap, active_steer_sources, bfeat)) {
         fprintf(stderr, "zonos3-batch: zonos3_batch_init(B=%d, cap=%d) failed\n", B, needed_cap);
         zac_free(zac_main);
         zonos3_model_free(model);
@@ -764,9 +1101,9 @@ int main(int argc, char ** argv) {
     const double boot_s = elapsed_s(t_program0);
     fprintf(stderr,
             "zonos3-batch: ready in %.2fs (load=%.2fs [lm=%.2fs zac=%.2fs norm=%.2fs] init=%.2fs prefix=%.2fs [len=%d]) "
-            "B=%d slot_cap=%d gpu_sampler=%d zac_lanes=%d jobs=%zu\n",
+            "B=%d slot_cap=%d gpu_sampler=%d steer_sources=%zu zac_lanes=%d jobs=%zu\n",
             boot_s, load_s, load_model_s, load_zac_s, norm_s, init_s, prefix_s, prefix_len,
-            B, bc.slot_cap, (int) bc.gpu_sampler, n_zac, jobs.size());
+            B, bc.slot_cap, (int) bc.gpu_sampler, bc.steer_sources.size(), n_zac, jobs.size());
 
     // Pull-based shared ZAC work queue
     std::mutex zac_mtx, out_mtx;
@@ -900,6 +1237,9 @@ int main(int argc, char ** argv) {
             as->slot.active = true;
             as->slot.n_past = pj.prompt.n_rows;
             as->slot.prefill = pj.prompt.prefill_frames;
+            if (pj.steering.hidden_active() && pj.steering.release.empty() && pj.steering.spans.empty()) {
+                as->slot.steer = pj.steering.hidden;
+            }
             as->codes = zonos3_prefill_codes(model, pj.prompt);
             as->codes.reserve((size_t) (pj.prompt.prefill_frames + max_frames) * (size_t) ncb);
             as->logits.assign((size_t) av * (size_t) ncb, 0.0f);
@@ -957,7 +1297,7 @@ int main(int argc, char ** argv) {
             const double audio_s = (double) audio_frames / ZONOS3_FRAME_RATE;
 
             const size_t spoken_chars = std::max(pj.trimmed_chars, utf8_trimmed_chars(pj.norm_text));
-            const double expected_s = std::max(0.5, (double) spoken_chars / 15.0);
+            const double expected_s = std::max(0.5, (double) spoken_chars / 15.0 * pj.duration_factor);
             if (audio_s > 0.0 &&
                 (!pj.has_best_take || std::abs(audio_s - expected_s) < std::abs(pj.best_audio_s - expected_s))) {
                 pj.has_best_take = true;
@@ -966,7 +1306,7 @@ int main(int argc, char ** argv) {
                 pj.best_codes = as.codes;
             }
 
-            if (!duration_plausible(audio_s, spoken_chars)) {
+            if (!duration_plausible(audio_s, spoken_chars, pj.duration_factor)) {
                 if (pj.attempt < 2) {
                     ++pj.attempt;
                     ++retries;
@@ -1019,6 +1359,7 @@ int main(int argc, char ** argv) {
             gp.n_slots = bc.n_slots; gp.ncb = ncb; gp.W = W;
             gp.vocab = av; gp.codebook_size = probe_smp.codebook_size; gp.pad_id = probe_smp.pad_id;
             gp.stop_id = probe_smp.stop_id; gp.text_pad = (int) model.hp.text_vocab; gp.slot_cap = bc.slot_cap;
+            gp.n_steer = (int) bc.steer_sources.size(); gp.hidden_size = (int) model.hp.n_embd;
             gp.logit_softcap = model.hp.logit_softcap;
             gp.temperature = base_sp.temperature; gp.top_p = base_sp.top_p; gp.min_p = base_sp.min_p;
             gp.rep_penalty = base_sp.rep_penalty; gp.stop_bias = probe_smp.stop_bias; gp.top_k = base_sp.top_k;
@@ -1146,6 +1487,12 @@ int main(int argc, char ** argv) {
             for (zonos3_slot * sp : launch) {
                 ActiveSlot & as = *slots[sp->index];
                 const int c = sp->index;
+                if (!bc.steer_sources.empty()) {
+                    const zonos3_steering & st = jobs[as.job_id].steering;
+                    if (!st.release.empty() || !st.spans.empty()) {
+                        st.delta_at(as.issued, as.slot.steer);
+                    }
+                }
                 hi.frame[c] = as.issued;
                 hi.prefill[c] = as.slot.prefill;
                 for (int cb = 0; cb < ncb; ++cb)
@@ -1160,6 +1507,12 @@ int main(int argc, char ** argv) {
                 memcpy(hi.pos_cache, bc.h_pos_cache.data(), (size_t) width * sizeof(int32_t));
                 memcpy(hi.mask, bc.h_mask.data(), (size_t) width * bc.slot_cap * sizeof(uint16_t));
                 memcpy(hi.active, bc.h_active.data(), (size_t) width * sizeof(float));
+                for (size_t j = 0; j < bc.steer_sources.size(); ++j) {
+                    memcpy(hi.steer + j * (size_t) bc.n_slots * model.hp.n_embd,
+                           bc.h_steer.data() + j * (size_t) bc.n_slots * model.hp.n_embd,
+                           (size_t) width * model.hp.n_embd * sizeof(float));
+                    gio.steer[j] = g.steer[j]->data;
+                }
                 gio.width = width;
                 gio.pos_rope = g.pos_rope ? g.pos_rope->data : nullptr;
                 gio.pos_cache = g.pos_cache ? g.pos_cache->data : nullptr;
