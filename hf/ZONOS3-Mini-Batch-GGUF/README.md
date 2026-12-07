@@ -29,7 +29,7 @@ tags:
 
 # ZONOS3-Mini-Batch-GGUF
 
-[GitHub Engine & Writeup](https://github.com/HectorRguez/zonos3-batch) · [Docker & Binary Releases](https://github.com/HectorRguez/zonos3-batch/releases) · [Agent Skill](https://github.com/HectorRguez/zonos3-batch/blob/main/skills/zonos3-batch/SKILL.md) · [Built for audioepub.com](https://audioepub.com) · [Base Model: Zyphra/ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini)
+[GitHub Engine & Writeup](https://github.com/HectorRguez/zonos3-batch) · [Docker & Binary Releases](https://github.com/HectorRguez/zonos3-batch/releases) · [Built for audioepub.com](https://audioepub.com) · [Base Model: Zyphra/ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini)
 
 Pre-converted, zero-cold-start GGUF weights, hidden-space steering directions, 27 pre-encoded voices, and the audio showcase for [**zonos3-batch**](https://github.com/HectorRguez/zonos3-batch) — an offline, continuously batched C++/ggml-cuda engine for [`Zyphra/ZONOS3-Mini`](https://huggingface.co/Zyphra/ZONOS3-Mini) running at **364× real time** (`keep2`) and **135× real time** (`full`) on a single NVIDIA L4 with an **~8 s cold start** and **4.5–6.5 GB VRAM** (no PyTorch).
 
@@ -138,23 +138,7 @@ git clone https://github.com/HectorRguez/zonos3-batch && cd zonos3-batch
 python3 samples/synthesize.py --docker --raw-dir samples/raw --out-dir samples/out
 ```
 
-## 27 Built-in Voices (10 Languages)
-
-| Language | Code | Voices (`--voice`) |
-|---|---|---|
-| English (UK / Irish) | `en_gb` | `rupert`, `imogen`, `cillian` |
-| English (US / stylized) | `en_us` | `savannah`, `wyatt`, `jett`, `thaddeus`, `willow`, `morgana`, `sakura` |
-| Spanish | `es` | `rodrigo`, `ximena` |
-| French | `fr_fr` | `gaspard` |
-| German | `de` | `liesel`, `wolfgang` |
-| Italian | `it` | `ginevra`, `lorenzo` |
-| Portuguese | `pt_br` | `leonor`, `thiago` |
-| Mandarin Chinese | `cmn` | `haoran`, `meilin` |
-| Korean | `ko` | `minjun`, `seoyeon` |
-| Hindi | `hi` | `ananya`, `arjun` |
-| Telugu | `te` | `chaitanya`, `sravya` |
-
-Any custom `.codes.npy` voice reference also works via `--voice path/to/voice.codes.npy --language <code>`.
+All 27 official Zyphra voices live in [`voices/voices.json`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/blob/main/voices/voices.json), or pass any custom `.codes.npy` file with `--voice <file> --language <code>`.
 
 ## Links
 

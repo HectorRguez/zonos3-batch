@@ -1,7 +1,5 @@
 # zonos3-batch
 
-[Listen](#listen) · [Benchmarks](#5-summary) · [Quickstart](#quickstart) · [Pre-converted GGUFs (HF)](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF) · [Releases](https://github.com/HectorRguez/zonos3-batch/releases) · [Agent Skill](skills/zonos3-batch/SKILL.md)
-
 Zyphra's online speech server for ZONOS3-Mini, `zonos3-server`, is ready in 1–3 s but synthesizes at 26× real time.
 
 Zyphra recommends [sglang-omni](https://github.com/sgl-project/sglang-omni) for high-throughput applications, but it is built to stay warm 24/7: a cold start takes 3–4 minutes on its ~19 GB image.
@@ -18,45 +16,14 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 <sub>NVIDIA L4, F16 weights, same book and narrator. Cold adds the boot, from container start to the model being ready.</sub>
 
-## Listen
-
-Every clip below is synthesized offline on an NVIDIA L4 with `zonos3-batch` using ZONOS3-Mini's native hidden-space steering (`steer.gguf` on `L9.attn`, with steer-then-hold so long passages stay expressive without climbing) and the 27 bundled Zyphra voices. Play all 9 clips inline with HTML5 audio on [`HectorRguez/ZONOS3-Mini-Batch-GGUF#listen-showcase`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF#listen-showcase); prompts, seeds, and card-rendering scripts live in [`samples/`](samples/manifest.json).
-
-1. **Warm fiction & dialogue with pause markers** — `cillian` (`en_gb`, Irish) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
-   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/01-cillian-fiction.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/01-cillian-fiction.wav)
-   <!-- Optional GitHub inline video embed once rendered: paste user-attachments MP4 URL -->
-
-2. **Neutral vs. Steered A/B (exact same dramatic passage & seed `42`)** — `rupert` (`en_gb`, British) · `full` (80L, 135× RT)
-   - **A · Unsteered baseline:** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02a-rupert-neutral.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02a-rupert-neutral.wav)
-   - **B · Steered (`expressive +3.0, conversational +2.0`):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02b-rupert-steered.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02b-rupert-steered.wav)
-
-3. **Energetic technical explainer** — `jett` (`en_us`) · `keep2` (10L, **364× RT**) · `expressive +2.5, conversational +1.5`
-   [MP4 waveform card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/03-jett-explainer.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/03-jett-explainer.wav)
-
-<details>
-<summary>More samples: whisper aside, full (80L) vs. keep2 (10L) A/B, documentary &amp; Spanish</summary>
-
-- **Whispered aside (`delivery.whisper +1.5`)** — `rupert` (`en_gb`, seed `43`) · `full` (80L, 135× RT)
-  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/02c-rupert-whisper.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/02c-rupert-whisper.wav)
-- **Vocoder A/B: Full 80-layer vs. Pruned 10-layer `keep2` (same passage, controls & seed `404`)** — `imogen` (`en_gb`, British) · `expressive +2.5, conversational +1.5`
-  - **A · `full` (80L, 135× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04a-imogen-full.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04a-imogen-full.wav)
-  - **B · `keep2` (10L, 364× RT):** [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/04b-imogen-keep2.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/04b-imogen-keep2.wav)
-- **Documentary narration** — `thaddeus` (`en_us`, announcer) · `full` (80L, 135× RT) · `expressive +3.0, dominance +1.5`
-  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/05-thaddeus-documentary.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/05-thaddeus-documentary.wav)
-- **Multilingual Spanish fiction** — `rodrigo` (`es`) · `full` (80L, 135× RT) · `expressive +3.0, conversational +2.0`
-  [MP4 card](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/cards/06-rodrigo-spanish.mp4) · [Lossless WAV](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/showcase/audio/06-rodrigo-spanish.wav)
-
-</details>
-
 ## Contents
 
-- [Listen](#listen)
 - [1. Architecture](#1-architecture)
 - [2. Continuous batching](#2-continuous-batching)
 - [3. The decode loop on the GPU](#3-the-decode-loop-on-the-gpu)
 - [4. The vocoder on the GPU](#4-the-vocoder-on-the-gpu)
 - [5. Summary](#5-summary)
-- [Quickstart](#quickstart) · [Steering & voices](#steering-and-voices)
+- [Quickstart](#quickstart) · [Samples](#samples)
 
 ## 1. Architecture
 
@@ -170,23 +137,23 @@ Each step removed the largest block left by the one before it: the idle GPU, the
 
 ## Quickstart
 
-Write one passage per line, with an `id` that names its output file and optional `seed` and per-passage hidden-space `controls`:
+Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional hidden-space `controls` (all 39 reference-mode steering directions from Zyphra's `steer.gguf` work per passage without invalidating the shared voice prefix cache):
 
 ```jsonl
 {"id": "ch01-0001", "input": "It was a bright cold day in April, and the clocks were striking thirteen.", "seed": 42}
-{"id": "ch01-0002", "input": "\"Don't open that door!\" he whispered.\ue003 \"Every light in the harbor just went out.\"", "seed": 43, "controls": {"expressive.expressive": 3.0, "delivery.conversational": 2.0}}
+{"id": "ch01-0002", "input": "\"Don't open that door!\" he whispered.", "seed": 43, "controls": {"expressive.expressive": 3.0, "delivery.conversational": 2.0}}
 ```
 
-Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights, `steer.gguf`, and all 27 voices bundled):
+Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights, `steer.gguf`, and Zyphra's voices in [`voices.json`](voices.json) bundled):
 
 ```bash
-# Default: F16 backbone + full 80-layer ZAC decoder (135x RT on L4)
+# Default: F16 backbone + full 80-layer ZAC decoder
 docker run --rm --gpus all -v "$(pwd)/work:/work" \
-  ghcr.io/hectorrguez/zonos3-batch:latest --voice cillian --out-dir out requests.jsonl
+  ghcr.io/hectorrguez/zonos3-batch:latest --voice rupert --out-dir out requests.jsonl
 
-# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder (364x RT on L4)
+# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder
 docker run --rm --gpus all -v "$(pwd)/work:/work" \
-  ghcr.io/hectorrguez/zonos3-batch:keep2 --voice cillian --out-dir out requests.jsonl
+  ghcr.io/hectorrguez/zonos3-batch:keep2 --voice rupert --out-dir out requests.jsonl
 ```
 
 Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is printed on stdout as soon as it finishes, so a caller can package audio while later passages are still synthesizing:
@@ -202,54 +169,19 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
   from zonos3_batch import Engine
 
   stats = Engine(
-      "cillian",
+      "rupert",
       controls={"expressive.expressive": 3.0, "delivery.conversational": 2.0},
   ).run(
-      [{"id": "0001", "input": "Hello there.", "seed": 7}],
+      [{"id": "0001", "input": "Hello there."}],
       "out",
       on_result=lambda r: print(r["path"], r["audio_s"]),
   )
   ```
 
-- **On Modal (serverless L4):** [`examples/modal_run.py`](examples/modal_run.py) runs a copy-paste batch job on an NVIDIA L4 in ~10 s:
+- **On Modal (L4):** see [`examples/modal_run.py`](examples/modal_run.py) for a minimal copy-paste serverless batch script.
 
-  ```bash
-  pip install modal && modal setup
-  modal run examples/modal_run.py --voice cillian --variant keep2
-  ```
+## Samples
 
-- **Standalone binary & pre-converted GGUFs:** Download `zonos3-batch-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases) (already bundles `steer.gguf` and all 27 `voices/`) and pull the pre-converted F16 backbone and pre-packed ZAC decoder from [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF):
+https://github.com/user-attachments/assets/a9814dab-cdd2-4031-bfd2-f1fa3c78db7f
 
-  ```bash
-  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-keep2.gguf --local-dir ./models
-  ./zonos3-batch --model ./models/backbone-f16.gguf --zac ./models/zac-keep2.gguf \
-    --voice cillian --out-dir out requests.jsonl
-  ```
-
-- **For coding agents:** [`skills/zonos3-batch/SKILL.md`](skills/zonos3-batch/SKILL.md) packages the CLI/JSONL contract, voices, and safe steering doses for agentic workflows.
-
-## Steering and voices
-
-**Hidden-space steering (`steer.gguf`):** All 39 reference-mode directions from Zyphra's `studio_mect60k_x10` bundle (`expressive.expressive`, `delivery.conversational`, `delivery.whisper`, `delivery.loud`, `delivery.tempo`, `delivery.pitch`, `disfluency.disfluent`, 7 `mood.*` axes, 23 `emotions.*`, `emphasis_nv_nodur.emphasis`, and `mandarin_hidden.cmn`) act on `L9.attn` (source 19; Mandarin source 15) during generated frames only. Reference and text rows are never steered, so the shared voice prefix KV cache stays 100% intact, and batches without active controls pay zero steering overhead.
-
-- Set defaults per process with `--controls '{"expressive.expressive": 3.0, "delivery.conversational": 2.0}'` (or `--control id=dose`), and override or cancel (`0`) per passage via `"controls"` in `requests.jsonl`.
-- **Steer then hold** is enabled by default via the bundled `steer_release` schedule (full dose for 4 s, linear ramp over 1 s to `0.35×` hold; `delivery.tempo` and `delivery.whisper` stay constant) so long audiobook passages never climb in pitch or loudness. Override per process or per passage with `steer_hold`, `steer_onset_seconds`, and `steer_ramp_seconds` (`1.0` = constant).
-- Process-level pacing can also be conditioned via `--speaking-rate <bytes/s>` or `--condition-buckets`, and explicit pauses can be placed after punctuation with `\ue003` (0.25 s), `\ue004` (0.5 s), `\ue005` (1.0 s), and `\ue006` (2.0 s).
-
-**27 built-in voices (10 languages):**
-
-| Language | Code | Voices (`--voice`) |
-|---|---|---|
-| English (UK / Irish) | `en_gb` | `rupert`, `imogen`, `cillian` |
-| English (US / stylized) | `en_us` | `savannah`, `wyatt`, `jett`, `thaddeus`, `willow`, `morgana`, `sakura` |
-| Spanish | `es` | `rodrigo`, `ximena` |
-| French | `fr_fr` | `gaspard` |
-| German | `de` | `liesel`, `wolfgang` |
-| Italian | `it` | `ginevra`, `lorenzo` |
-| Portuguese | `pt_br` | `leonor`, `thiago` |
-| Mandarin Chinese | `cmn` | `haoran`, `meilin` |
-| Korean | `ko` | `minjun`, `seoyeon` |
-| Hindi | `hi` | `ananya`, `arjun` |
-| Telugu | `te` | `chaitanya`, `sravya` |
-
-Any custom `.codes.npy` voice reference also works via `--voice path/to/voice.codes.npy --language <code>`.
+https://github.com/user-attachments/assets/ae047d1e-77d6-4c1c-abfa-a8a4b70a79f0
