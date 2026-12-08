@@ -68,9 +68,9 @@ Fixed batches stall on books because short dialogue finishes long before dense p
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/batching-timeline-dark.svg?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/batching-timeline-light.svg?v=2" />
-    <img alt="Continuous batching timeline comparing serial, fixed batches, and continuous batching" src="assets/batching-timeline-light.svg?v=2" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/batching-timeline-dark.svg?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/batching-timeline-light.svg?v=3" />
+    <img alt="Timeline comparing fixed batches and continuous batching" src="assets/batching-timeline-light.svg?v=3" width="100%" />
   </picture>
 </p>
 
