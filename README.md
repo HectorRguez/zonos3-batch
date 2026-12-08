@@ -16,14 +16,27 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 <sub>NVIDIA L4, F16 weights, same book and narrator. Cold adds the boot, from container start to the model being ready.</sub>
 
-## Contents
+## Samples
 
-- [1. Architecture](#1-architecture)
-- [2. Continuous batching](#2-continuous-batching)
-- [3. The decode loop on the GPU](#3-the-decode-loop-on-the-gpu)
-- [4. The vocoder on the GPU](#4-the-vocoder-on-the-gpu)
-- [5. Summary](#5-summary)
-- [Quickstart](#quickstart) · [Samples](#samples)
+**Imogen · keep2**
+
+https://github.com/user-attachments/assets/267adb47-9e8e-42c6-95c3-030abf9d2206
+
+**Imogen · full**
+
+https://github.com/user-attachments/assets/d6d8759a-6a3d-4f46-9085-9fec5e682c44
+
+**Jett · keep2**
+
+https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
+
+**Thaddeus · keep2**
+
+https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
+
+**Rodrigo · keep2**
+
+https://github.com/user-attachments/assets/8cfd7f6a-5b19-4cdf-a31f-9362f836eab8
 
 ## 1. Architecture
 
@@ -121,20 +134,6 @@ Until now the ZAC decoder ran as an F32 ggml graph per chunk of frames, copying 
 
 The GPU time per second of audio falls from 3.84 to **2.75 ms** (**364×**).
 
-## 5. Summary
-
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/summary-dark.svg?v=3" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/summary-light.svg?v=3" />
-    <img alt="L4 GPU time per second of audio after each step: 0, Baseline: Zyphra zonos3-server: 39 ms, 25.9x real time; 1, Continuous batching: 5.79 ms, 173x real time; 2, Decode loop on the GPU: 3.84 ms, 261x real time; 3, Vocoder on the GPU: 2.75 ms, 364x real time. The baseline bar is off the scale. sglang-omni for reference: 4.26 ms. Segments: backbone, vocoder, host-GPU copies, GPU idle." src="assets/summary-light.svg?v=3" width="100%" />
-  </picture>
-</p>
-
-Each step removed the largest block left by the one before it: the idle GPU, then the host round trips, then the vocoder's share. The backbone and the vocoder now split the GPU roughly evenly and the GPU is idle less than 1% of the time. What's left is hard to shrink without quantization: the largest backbone kernel, the gated-delta-net recurrence, already runs at 87% of the L4's DRAM bandwidth, and the vocoder's time is mostly tensor-core matmuls. Both tiers keep the unquantized F16 backbone and F16 KV cache, and Whisper word error rate, WavLM speaker similarity and UTMOS stay within run-to-run noise of `sglang-omni` (`keep2`: 3.76% vs. 3.63% WER, 97.10 vs. 97.02 similarity, 4.42 vs. 4.44 UTMOS).
-
-<sub>Steps 1–3 were rebuilt from this repository's history and run back to back on the 16.5 h book (5,558 passages, narrator `rupert`) in one Modal L4 container; their totals are scaled so the last step matches the 363.7× headline run. The baseline is Zyphra's unmodified `zonos3-server` (commit `a50e141`) on the book's first 62 passages, measured separately. Stage shares come from a Nsight Systems trace of each step: GPU activities that overlap share each instant equally, and host-device copies only count while no kernel is running.</sub>
-
 ## Quickstart
 
 Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional style `controls` (Zyphra's steering directions work per passage without invalidating the shared voice prefix cache):
@@ -184,25 +183,3 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
   hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-keep2.gguf --local-dir ./models
   ./zonos3-batch --voice rupert --out-dir out requests.jsonl
   ```
-
-## Samples
-
-**Imogen · keep2**
-
-https://github.com/user-attachments/assets/267adb47-9e8e-42c6-95c3-030abf9d2206
-
-**Imogen · full**
-
-https://github.com/user-attachments/assets/d6d8759a-6a3d-4f46-9085-9fec5e682c44
-
-**Jett · keep2**
-
-https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
-
-**Thaddeus · keep2**
-
-https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
-
-**Rodrigo · keep2**
-
-https://github.com/user-attachments/assets/8cfd7f6a-5b19-4cdf-a31f-9362f836eab8
