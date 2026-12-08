@@ -18,23 +18,13 @@ The goal of this project is matching (or exceeding) `sglang-omni`'s throughput w
 
 ## Samples
 
-**Imogen · keep2**
-
 https://github.com/user-attachments/assets/267adb47-9e8e-42c6-95c3-030abf9d2206
-
-**Imogen · full**
 
 https://github.com/user-attachments/assets/d6d8759a-6a3d-4f46-9085-9fec5e682c44
 
-**Jett · keep2**
-
 https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
 
-**Thaddeus · keep2**
-
 https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
-
-**Rodrigo · keep2**
 
 https://github.com/user-attachments/assets/8cfd7f6a-5b19-4cdf-a31f-9362f836eab8
 
