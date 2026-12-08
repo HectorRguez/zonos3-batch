@@ -35,7 +35,7 @@
       "decoder": "full",
       "decoder_label": "full (80L)",
       "speed_label": "135x RT on L4",
-      "seed": 42,
+      "seed": 77,
       "controls": {},
       "controls_label": "unsteered (baseline)",
       "input": "\"Wait — don't open that door!\" Thomas caught her wrist just shy of the brass handle. \"Every single light in the harbor went out five minutes ago, and nobody down on the pier is answering the radio.\""
@@ -51,7 +51,7 @@
       "decoder": "full",
       "decoder_label": "full (80L)",
       "speed_label": "135x RT on L4",
-      "seed": 42,
+      "seed": 77,
       "controls": {
         "expressive.expressive": 3.0,
         "delivery.conversational": 2.0

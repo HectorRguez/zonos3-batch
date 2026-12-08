@@ -119,6 +119,30 @@ jobs:
           export LD_LIBRARY_PATH="${DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
           export ZONOS3_VOICES="${ZONOS3_VOICES:-${DIR}/models/voices}"
           export ZONOS3_STEER="${ZONOS3_STEER:-${DIR}/models/steer.gguf}"
+          if [[ -z "${ZONOS3_MODEL:-}" && -f "${DIR}/models/backbone-f16.gguf" ]]; then
+            export ZONOS3_MODEL="${DIR}/models/backbone-f16.gguf"
+          fi
+          if [[ -z "${ZONOS3_ZAC:-}" ]]; then
+            if [[ -f "${DIR}/models/zac-keep2.gguf" ]]; then
+              export ZONOS3_ZAC="${DIR}/models/zac-keep2.gguf"
+            elif [[ -f "${DIR}/models/zac-full.gguf" ]]; then
+              export ZONOS3_ZAC="${DIR}/models/zac-full.gguf"
+            fi
+          fi
+          has_model=0; has_zac=0; is_help=0
+          for arg in "$@"; do
+            case "$arg" in
+              --model|--model=*) has_model=1 ;;
+              --zac|--zac=*) has_zac=1 ;;
+              -h|--help|--version) is_help=1 ;;
+            esac
+          done
+          if [[ "$is_help" -eq 0 && ( ( "$has_model" -eq 0 && -z "${ZONOS3_MODEL:-}" ) || ( "$has_zac" -eq 0 && -z "${ZONOS3_ZAC:-}" ) ) ]]; then
+            echo "Missing GGUF model weights. Download them from Hugging Face:" >&2
+            echo "  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-keep2.gguf --local-dir \"${DIR}/models\"" >&2
+            echo "(Use zac-full.gguf instead of zac-keep2.gguf for the 80-layer decoder.)" >&2
+            exit 1
+          fi
           exec "${DIR}/bin/zonos3-batch" "$@"
           EOF
           chmod +x "${STAGE}/zonos3-batch" "${STAGE}/bin/zonos3-batch"

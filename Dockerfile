@@ -9,8 +9,9 @@ FROM nvidia/cuda:12.6.3-devel-ubuntu24.04 AS builder
 
 ARG CUDA_ARCH=89-real
 ARG ZONOS3_COMMIT=a50e14117d99181ba7f28047b451ba03ba1a09a9
-# ZAC decoder variant: 'full' (unpruned 80-layer zac.gguf, default) or 'keep2' (pruned 10-layer zac-keep2.gguf)
+# ZAC decoder variant: 'full' (pre-packed 80-layer zac-full.gguf, default) or 'keep2' (pre-packed 10-layer zac-keep2.gguf)
 ARG ZAC_VARIANT=full
+ARG HF_GGUF_REPO=HectorRguez/ZONOS3-Mini-Batch-GGUF
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.list \
@@ -31,21 +32,12 @@ RUN git init zonos3 \
     && git checkout FETCH_HEAD \
     && git submodule update --init --depth 1 servers/ggml/ggml third_party/zyphra-textnorm
 
-# Download unquantized LM safetensors + selected ZAC GGUF + all 27 official voice .codes.npy references
-# (PyTorch CPU + converter dependencies stay strictly in the builder stage and never enter runtime.)
-RUN pip3 install --no-cache-dir --break-system-packages --extra-index-url https://download.pytorch.org/whl/cpu torch==2.6.0 \
-    && pip3 install --no-cache-dir --break-system-packages "huggingface_hub>=0.25" gguf==0.19.0 numpy pyyaml safetensors tokenizers omegaconf soundfile "pydantic>=2" fastapi \
-    && pip3 install --no-cache-dir --break-system-packages --no-deps /src/zonos3/model \
-    && mkdir -p /models-raw \
-    && ZAC_FILE=$([ "${ZAC_VARIANT}" = "keep2" ] && echo "zac-keep2.gguf" || echo "zac.gguf") \
-    && python3 -c "from huggingface_hub import snapshot_download; snapshot_download('Zyphra/ZONOS3-Mini', local_dir='/models-raw', allow_patterns=['lm/zonos3_mini/*', 'lm/zonos3_mini/tokenizer/*', 'lm/zonos3_mini/text_rows/*', 'registries/*', 'gguf/${ZAC_FILE}', 'gguf/voices/**/*.codes.npy'])"
-
-# Apply the L4 throughput patch (batch driver support, GPU sampler, fused CUDA kernels; see cpp/) + prepack tool
+# Apply the L4 throughput patch (batch driver support, GPU sampler, fused CUDA kernels; see cpp/)
 COPY cpp/optimize.patch /src/optimize.patch
 COPY cpp/zonos3-prepack.cpp /src/zonos3/servers/ggml/src/zonos3-prepack.cpp
 RUN cd /src/zonos3 && git apply /src/optimize.patch && touch servers/ggml/src/zonos3-prepack.cpp servers/ggml/src/zonos3-batch.cpp
 
-# Build ggml-cuda, zyphra-textnorm, core lib, and prepack tool
+# Build ggml-cuda, zyphra-textnorm, and core lib (variant-independent layer shared by full & keep2 caches)
 WORKDIR /src/zonos3/servers/ggml
 RUN cmake -B build \
       -DCMAKE_BUILD_TYPE=Release \
@@ -58,20 +50,17 @@ RUN cmake -B build \
       -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCH}" \
       -DCMAKE_C_FLAGS="-O3 -march=x86-64-v3" \
       -DCMAKE_CXX_FLAGS="-O3 -march=x86-64-v3" \
-    && cmake --build build --target zonos3-batch-core zonos3-prepack -j"$(nproc)"
+    && cmake --build build --target zonos3-batch-core -j"$(nproc)"
 
-# Convert unquantized LM (+ pause/phoneme text rows) -> F16 GGUF, pack steering bundle (with steer_release),
-# pre-pack ZAC decoder as zac-<variant>.gguf (F32->F16 MAT weights, zero cold-start CPU conversion),
-# and copy all 27 pre-encoded voice .codes.npy references.
-RUN mkdir -p /models/gguf/voices \
-    && ZAC_FILE=$([ "${ZAC_VARIANT}" = "keep2" ] && echo "zac-keep2.gguf" || echo "zac.gguf") \
-    && python3 /src/zonos3/tools/convert_gguf.py lm /models-raw/lm/zonos3_mini --outtype f16 \
-         --phoneme-rows /models-raw/lm/zonos3_mini/text_rows/pause_tokens_s5000.pt \
-         -o /models/gguf/backbone-f16.gguf \
-    && python3 /src/zonos3/tools/convert_gguf.py steer /src/zonos3/assets/steering/studio_bundle_mect60k_x10.json \
-         -o /models/gguf/steer.gguf \
-    && ./build/zonos3-prepack "/models-raw/gguf/${ZAC_FILE}" "/models/gguf/zac-${ZAC_VARIANT}.gguf" \
+# Download pre-converted F16 backbone + pre-packed ZAC GGUF from HF_GGUF_REPO,
+# all 27 official voice .codes.npy references from Zyphra/ZONOS3-Mini, and pack steer.gguf (no PyTorch).
+COPY scripts/pack_steer_gguf.py /src/pack_steer_gguf.py
+RUN pip3 install --no-cache-dir --break-system-packages "huggingface_hub>=0.25" gguf==0.19.0 numpy \
+    && mkdir -p /models/gguf/voices /models-raw \
+    && HF_GGUF_REPO="${HF_GGUF_REPO}" ZAC_VARIANT="${ZAC_VARIANT}" python3 -c "import os; from huggingface_hub import hf_hub_download, snapshot_download; repo=os.environ['HF_GGUF_REPO']; zac=f'zac-{os.environ[\"ZAC_VARIANT\"]}.gguf'; [hf_hub_download(repo, f, local_dir='/models/gguf') for f in ('backbone-f16.gguf', zac)]; snapshot_download('Zyphra/ZONOS3-Mini', local_dir='/models-raw', allow_patterns=['gguf/voices/**/*.codes.npy'])" \
     && cp -a /models-raw/gguf/voices/. /models/gguf/voices/ \
+    && python3 /src/pack_steer_gguf.py /src/zonos3/assets/steering/studio_bundle_mect60k_x10.json -o /models/gguf/steer.gguf \
+    && rm -rf /models-raw \
     && ls -lh /models/gguf/ && find /models/gguf/voices -name '*.codes.npy' | sort | wc -l
 
 # Build lean zonos3-batch driver (isolated layer for fast incremental rebuilds)

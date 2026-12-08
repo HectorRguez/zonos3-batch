@@ -33,7 +33,7 @@ Pre-converted GGUF weights for [**zonos3-batch**](https://github.com/HectorRguez
 
 **Why this repo exists (not in upstream [`Zyphra/ZONOS3-Mini`](https://huggingface.co/Zyphra/ZONOS3-Mini)):**
 - **`backbone-f16.gguf`:** Unquantized F16 GGUF converted from Zyphra's safetensors — upstream HF only publishes quantized `backbone-ptq*.gguf`, so this gives full F16 quality (matching `sglang-omni` WER/UTMOS) without installing PyTorch to convert it yourself.
-- **`zac-full.gguf` & `zac-keep2.gguf`:** Pre-packed F16 vocoder GGUFs built with [`zonos3-prepack`](https://github.com/HectorRguez/zonos3-batch/blob/main/cpp/zonos3-prepack.cpp) — upstream HF ships F32 vocoders (`zac.gguf` 2.2 GB, `zac-keep2.gguf` 452 MB); pre-packing roughly halves disk size and eliminates cold-start CPU conversion.
+- **`zac-full.gguf` & `zac-keep2.gguf`:** Pre-packed F16 vocoder GGUFs built with [`zonos3-prepack`](https://github.com/HectorRguez/zonos3-batch/blob/main/cpp/zonos3-prepack.cpp) (`2.0 GB` / `354 MB` vs. upstream F32 `2.2 GB` / `452 MB`) — converts MAT weights to F16 on disk to eliminate cold-start CPU conversion.
 
 ![16.5-hour audiobook synthesis time on an NVIDIA L4](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF/resolve/main/assets/gpu-benchmarks.svg)
 
@@ -63,12 +63,12 @@ Lossless 44.1 kHz WAVs, waveform MP4 cards, prompts, and L4 metrics are in [`sho
 ## Files
 
 <!-- FILES_TABLE_START -->
-| File | Description |
-|---|---|
-| `backbone-f16.gguf` | Unquantized F16 backbone GGUF (+ pause/phoneme text rows) |
-| `zac-full.gguf` | Pre-packed F16 80-layer ZAC vocoder (135× RT on L4) |
-| `zac-keep2.gguf` | Pre-packed F16 10-layer `keep2` ZAC vocoder (364× RT on L4) |
-| `showcase/` | Audio samples (`audio/`, `mp3/`, `cards/`), `manifest.json`, and L4 metrics |
+| File | Size | SHA-256 | Description |
+|---|---:|---|---|
+| `backbone-f16.gguf` | 1.65 GB | `f22af7854602` | Unquantized F16 backbone GGUF (+ pause/phoneme text rows) |
+| `zac-full.gguf` | 1.97 GB | `4e43bbc628bd` | Pre-packed F16 80-layer ZAC vocoder (135× RT on L4) |
+| `zac-keep2.gguf` | 353.4 MB | `f96d39d4c7b4` | Pre-packed F16 10-layer `keep2` ZAC vocoder (364× RT on L4) |
+| `showcase/` | — | — | Audio samples (`audio/`, `mp3/`, `cards/`), `manifest.json`, and L4 metrics |
 <!-- FILES_TABLE_END -->
 
 ## Usage

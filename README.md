@@ -178,6 +178,13 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
   )
   ```
 
+- **Standalone Linux x86_64 binary (no Docker):** download `zonos3-batch-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases) and fetch the pre-converted GGUFs from [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF):
+
+  ```bash
+  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-keep2.gguf --local-dir ./models
+  ./zonos3-batch --voice rupert --out-dir out requests.jsonl
+  ```
+
 - **On Modal (L4):** see [`examples/modal_run.py`](examples/modal_run.py) for a minimal copy-paste serverless batch script.
 
 ## Samples
