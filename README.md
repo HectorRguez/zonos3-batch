@@ -185,14 +185,24 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
   ./zonos3-batch --voice rupert --out-dir out requests.jsonl
   ```
 
-- **On Modal (L4):** see [`examples/modal_run.py`](examples/modal_run.py) for a minimal copy-paste serverless batch script.
-
 ## Samples
 
-| Sample | Audio |
-|---|---|
-| **Imogen** - keep2 (10-layer) - **364× RT** | <!-- paste 04b-imogen-keep2.mp4 user-attachments URL --> |
-| **Imogen** - full (80-layer) - 135× RT | <!-- paste 04a-imogen-full.mp4 user-attachments URL --> |
-| **Fast tier** — Jett (US, `keep2` · **364× RT**) | <!-- paste 03-jett-explainer.mp4 user-attachments URL --> |
-| **Documentary** — Thaddeus (US, `keep2` · **364× RT**) | <!-- paste 05-thaddeus-documentary.mp4 user-attachments URL --> |
-| **Spanish** — Rodrigo (`keep2` · **364× RT**) | <!-- paste 06-rodrigo-spanish.mp4 user-attachments URL --> |
+**Imogen · keep2**
+
+https://github.com/user-attachments/assets/267adb47-9e8e-42c6-95c3-030abf9d2206
+
+**Imogen · full**
+
+https://github.com/user-attachments/assets/d6d8759a-6a3d-4f46-9085-9fec5e682c44
+
+**Jett · keep2**
+
+https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
+
+**Thaddeus · keep2**
+
+https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
+
+**Rodrigo · keep2**
+
+https://github.com/user-attachments/assets/8cfd7f6a-5b19-4cdf-a31f-9362f836eab8
