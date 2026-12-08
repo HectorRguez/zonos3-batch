@@ -1,9 +1,9 @@
-"""Modal L4 Phase-2 helper: synthesize all 9 showcase clips, render MP4/WAV/MP3 cards, and optionally push GGUFs + showcase to Hugging Face.
+"""Modal L4 Phase-2 helper: synthesize all 5 showcase clips, render MP4/WAV/MP3 cards, and optionally push GGUFs + showcase to Hugging Face.
 
 Runs directly against prebuilt GHCR images (no local Docker or nvcc needed on macOS).
 
 Examples:
-    # 1. Synthesize all 9 clips on L4s + render 720x110 cards with Ubuntu ffmpeg/DejaVuSans, save locally to samples/out/showcase/:
+    # 1. Synthesize all 5 clips on L4s + render 720x110 cards with Ubuntu ffmpeg/DejaVuSans, save locally to samples/out/showcase/:
     modal run samples/modal_showcase.py
 
     # 2. Test against feature-branch CI image tags before merging to main:
