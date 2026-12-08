@@ -112,9 +112,7 @@ Fixed batches stall on books because short dialogue finishes long before dense p
   </picture>
 </p>
 
-Because every passage shares one narrator voice, the voice prompt's [KV cache](https://huggingface.co/docs/transformers/kv_cache) is computed once on the GPU and reused by every slot, which cuts prefill by 3.1×.
-
-With 128 continuously batched slots, the GPU time per second of audio falls from 39 to **5.79 ms** and the book synthesizes at **173×** real time.
+Because every passage shares one narrator voice, the voice prompt's KV cache is computed once on the GPU and reused by every slot, which cuts prefill by 3.1×.
 
 ## The decode loop on the GPU
 
@@ -141,9 +139,7 @@ Every decode step copies each slot's ~41,000 logits to the host (about 21 MB at 
 - **A fused GPU sampler:** one kernel per (slot, codebook) row runs the whole sampling chain, from repetition penalty to the multinomial draw.
 - **One step ahead:** the sampled frame is written straight into the next step's inputs, so the host launches step *t+1* before it reads step *t*'s tokens.
 - **Fewer, larger backbone kernels:** each layer's dozens of small kernels are fused into a few.
-
-The GPU time per second of audio falls from 5.79 to **3.84 ms** (**261×**), already below `sglang-omni`'s 4.26 ms.
-
+  
 ## The vocoder on the GPU
 
 The vocoder used to run in the gaps while the backbone waited on the host. With the gaps gone, it competes with the backbone directly and takes 57% of the GPU:
@@ -168,5 +164,3 @@ The ZAC decoder ran chunk by chunk and finished each waveform on the host. The n
 
 - **F16 on tensor cores:** the decoder's matmuls, the inverse STFT and the resampler all run as GPU kernels, and the host waits once per passage.
 - **Two vocoder streams** share one read-only copy of the weights and decode finished passages alongside the next backbone step; more streams starve the backbone's prefill. With the vocoder off the host, the backbone keeps 256 slots fed instead of 128.
-
-The GPU time per second of audio falls from 3.84 to **2.75 ms** (**364×**).
