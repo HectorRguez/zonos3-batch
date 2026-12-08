@@ -1,5 +1,5 @@
 {
-  "description": "Expressive audio showcase manifest for zonos3-batch (5 clips, opening with a same-seed full vs. keep2 vocoder A/B).",
+  "description": "Expressive audio showcase manifest for zonos3-batch (5 clips, opening with a same-seed keep2 vs. full vocoder A/B).",
   "default_steer_release": {
     "onset_seconds": 4.0,
     "ramp_seconds": 1.0,
@@ -7,16 +7,16 @@
   },
   "clips": [
     {
-      "id": "04a-imogen-full",
+      "id": "04b-imogen-keep2",
       "group": "04-decoder-ab",
-      "ab_role": "A: Full 80-layer ZAC decoder (same tokens & seed)",
-      "title": "Vocoder A/B — Full 80-layer decoder",
+      "ab_role": "A: Pruned 10-layer keep2 decoder (same tokens & seed)",
+      "title": "Vocoder A/B — Pruned 10-layer keep2",
       "voice": "imogen",
       "voice_label": "Imogen (en_gb · British)",
       "language": "en_gb",
-      "decoder": "full",
-      "decoder_label": "full (80L)",
-      "speed_label": "135x RT on L4",
+      "decoder": "keep2",
+      "decoder_label": "keep2 (10L)",
+      "speed_label": "364x RT on L4",
       "seed": 404,
       "controls": {
         "expressive.expressive": 2.5,
@@ -26,16 +26,16 @@
       "input": "At four in the morning, the observatory dome finally cracked open to a sky so clear you could trace the dust lanes of Cygnus with the naked eye. She poured two mugs of bitter coffee and smiled. \"Alright, then — let's see what you found.\""
     },
     {
-      "id": "04b-imogen-keep2",
+      "id": "04a-imogen-full",
       "group": "04-decoder-ab",
-      "ab_role": "B: Pruned 10-layer keep2 decoder (same tokens & seed)",
-      "title": "Vocoder A/B — Pruned 10-layer keep2",
+      "ab_role": "B: Full 80-layer ZAC decoder (same tokens & seed)",
+      "title": "Vocoder A/B — Full 80-layer decoder",
       "voice": "imogen",
       "voice_label": "Imogen (en_gb · British)",
       "language": "en_gb",
-      "decoder": "keep2",
-      "decoder_label": "keep2 (10L)",
-      "speed_label": "364x RT on L4",
+      "decoder": "full",
+      "decoder_label": "full (80L)",
+      "speed_label": "135x RT on L4",
       "seed": 404,
       "controls": {
         "expressive.expressive": 2.5,
@@ -69,9 +69,9 @@
       "voice": "thaddeus",
       "voice_label": "Thaddeus (en_us · Announcer)",
       "language": "en_us",
-      "decoder": "full",
-      "decoder_label": "full (80L)",
-      "speed_label": "135x RT on L4",
+      "decoder": "keep2",
+      "decoder_label": "keep2 (10L)",
+      "speed_label": "364x RT on L4",
       "seed": 505,
       "controls": {
         "expressive.expressive": 3.0,
@@ -87,9 +87,9 @@
       "voice": "rodrigo",
       "voice_label": "Rodrigo (es · Spanish)",
       "language": "es",
-      "decoder": "full",
-      "decoder_label": "full (80L)",
-      "speed_label": "135x RT on L4",
+      "decoder": "keep2",
+      "decoder_label": "keep2 (10L)",
+      "speed_label": "364x RT on L4",
       "seed": 606,
       "controls": {
         "expressive.expressive": 3.0,

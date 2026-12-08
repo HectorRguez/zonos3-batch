@@ -191,8 +191,8 @@ Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is pr
 
 | Sample | Audio |
 |---|---|
-| **Imogen** - full (80-layer) - 135× RT | <!-- paste 04a-imogen-full.mp4 user-attachments URL --> |
 | **Imogen** - keep2 (10-layer) - **364× RT** | <!-- paste 04b-imogen-keep2.mp4 user-attachments URL --> |
+| **Imogen** - full (80-layer) - 135× RT | <!-- paste 04a-imogen-full.mp4 user-attachments URL --> |
 | **Fast tier** — Jett (US, `keep2` · **364× RT**) | <!-- paste 03-jett-explainer.mp4 user-attachments URL --> |
-| **Documentary** — Thaddeus (US, `full` · 135× RT) | <!-- paste 05-thaddeus-documentary.mp4 user-attachments URL --> |
-| **Spanish** — Rodrigo (`full` · 135× RT) | <!-- paste 06-rodrigo-spanish.mp4 user-attachments URL --> |
+| **Documentary** — Thaddeus (US, `keep2` · **364× RT**) | <!-- paste 05-thaddeus-documentary.mp4 user-attachments URL --> |
+| **Spanish** — Rodrigo (`keep2` · **364× RT**) | <!-- paste 06-rodrigo-spanish.mp4 user-attachments URL --> |
