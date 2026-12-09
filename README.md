@@ -16,11 +16,11 @@ Zyphra's `zonos3-server` synthesizes at 26× real time; their high-throughput op
 
 ## Samples
 
+https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
+
 https://github.com/user-attachments/assets/267adb47-9e8e-42c6-95c3-030abf9d2206
 
 https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
-
-https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
 
 ## Architecture
 
