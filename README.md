@@ -24,58 +24,6 @@ https://github.com/user-attachments/assets/f91db673-5437-42fd-84fc-afd0305b1588
 
 https://github.com/user-attachments/assets/6a38be51-f275-4004-a794-0754f42158c2
 
-https://github.com/user-attachments/assets/8cfd7f6a-5b19-4cdf-a31f-9362f836eab8
-
-## Quickstart
-
-Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional style `controls`:
-
-```jsonl
-{"id": "ch01-0001", "input": "It was a bright cold day in April, and the clocks were striking thirteen.", "seed": 42}
-{"id": "ch01-0002", "input": "\"Don't open that door!\" he whispered.", "seed": 43, "controls": {"expressive.expressive": 3.0, "delivery.conversational": 2.0}}
-```
-
-Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights and Zyphra's voices in [`voices.json`](voices.json) bundled):
-
-```bash
-# Default: F16 backbone + full 80-layer ZAC decoder
-docker run --rm --gpus all -v "$(pwd):/work" \
-  ghcr.io/hectorrguez/zonos3-batch:latest --voice rupert --out-dir out requests.jsonl
-
-# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder
-docker run --rm --gpus all -v "$(pwd):/work" \
-  ghcr.io/hectorrguez/zonos3-batch:keep2 --voice rupert --out-dir out requests.jsonl
-```
-
-Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is printed on stdout as soon as it finishes:
-
-```jsonl
-{"id": "ch01-0001", "path": "out/ch01-0001.wav", "audio_s": 4.92, "samples": 216972, "sha256": "…"}
-{"done": true, "stopped": false, "passages": 2, …}
-```
-
-- **From Python:** `pip install git+https://github.com/HectorRguez/zonos3-batch` gives a small wrapper around the binary:
-
-  ```python
-  from zonos3_batch import Engine
-
-  stats = Engine(
-      "rupert",
-      controls={"expressive.expressive": 3.0, "delivery.conversational": 2.0},
-  ).run(
-      [{"id": "0001", "input": "Hello there."}],
-      "out",
-      on_result=lambda r: print(r["path"], r["audio_s"]),
-  )
-  ```
-
-- **Standalone Linux x86_64 binary (no Docker):** download `zonos3-batch-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases) and fetch the pre-converted GGUFs from [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF):
-
-  ```bash
-  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-full.gguf --local-dir ./models
-  ./zonos3-batch --voice rupert --out-dir out requests.jsonl
-  ```
-
 ## Architecture
 
 <p>
@@ -164,3 +112,56 @@ The ZAC decoder ran chunk by chunk and finished each waveform on the host. The n
 
 - **F16 on tensor cores:** the decoder's matmuls, the inverse STFT and the resampler all run as GPU kernels, and the host waits once per passage.
 - **Two vocoder streams** share one read-only copy of the weights and decode finished passages alongside the next backbone step; more streams starve the backbone's prefill. With the vocoder off the host, the backbone keeps 256 slots fed instead of 128.
+
+
+
+## Quickstart
+
+Write one passage per line, with an `id` that names its output file, an optional `seed`, and optional style `controls`:
+
+```jsonl
+{"id": "ch01-0001", "input": "It was a bright cold day in April, and the clocks were striking thirteen.", "seed": 42}
+{"id": "ch01-0002", "input": "\"Don't open that door!\" he whispered.", "seed": 43, "controls": {"expressive.expressive": 3.0, "delivery.conversational": 2.0}}
+```
+
+Then run the prebuilt CUDA image (RTX 30xx/40xx/50xx, L4, A100, H100; weights and Zyphra's voices in [`voices.json`](voices.json) bundled):
+
+```bash
+# Default: F16 backbone + full 80-layer ZAC decoder
+docker run --rm --gpus all -v "$(pwd):/work" \
+  ghcr.io/hectorrguez/zonos3-batch:latest --voice rupert --out-dir out requests.jsonl
+
+# Faster tier: F16 backbone + Zyphra's pruned 10-layer keep2 decoder
+docker run --rm --gpus all -v "$(pwd):/work" \
+  ghcr.io/hectorrguez/zonos3-batch:keep2 --voice rupert --out-dir out requests.jsonl
+```
+
+Each passage is written to `out/<id>.wav` (44.1 kHz mono), and a JSON line is printed on stdout as soon as it finishes:
+
+```jsonl
+{"id": "ch01-0001", "path": "out/ch01-0001.wav", "audio_s": 4.92, "samples": 216972, "sha256": "…"}
+{"done": true, "stopped": false, "passages": 2, …}
+```
+
+- **From Python:** `pip install git+https://github.com/HectorRguez/zonos3-batch` gives a small wrapper around the binary:
+
+  ```python
+  from zonos3_batch import Engine
+
+  stats = Engine(
+      "rupert",
+      controls={"expressive.expressive": 3.0, "delivery.conversational": 2.0},
+  ).run(
+      [{"id": "0001", "input": "Hello there."}],
+      "out",
+      on_result=lambda r: print(r["path"], r["audio_s"]),
+  )
+  ```
+
+- **Standalone Linux x86_64 binary (no Docker):** download `zonos3-batch-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HectorRguez/zonos3-batch/releases) and fetch the pre-converted GGUFs from [`HectorRguez/ZONOS3-Mini-Batch-GGUF`](https://huggingface.co/HectorRguez/ZONOS3-Mini-Batch-GGUF):
+
+  ```bash
+  hf download HectorRguez/ZONOS3-Mini-Batch-GGUF backbone-f16.gguf zac-full.gguf --local-dir ./models
+  ./zonos3-batch --voice rupert --out-dir out requests.jsonl
+  ```
+
